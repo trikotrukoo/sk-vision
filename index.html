@@ -11,8 +11,7 @@
 <style>
 :root{
   --bg:#05070c;
-  --surf:rgba(10,14,22,.82);
-  --surf-hi:rgba(16,23,36,.92);
+  --surf:rgba(10,14,22,.84);
   --line:rgba(128,220,255,.18);
   --line-hi:rgba(46,230,255,.68);
   --acc:#2ee6ff;
@@ -25,7 +24,7 @@
   --font:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,system-ui,sans-serif;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none}
-input,textarea{user-select:text;-webkit-user-select:text}
+input,textarea,select{user-select:text;-webkit-user-select:text}
 html,body{
   margin:0;padding:0;width:100%;height:100%;
   background:var(--bg);color:var(--ink);
@@ -33,117 +32,108 @@ html,body{
   overflow:hidden;overscroll-behavior:none;
 }
 
-/* ---------- Hardware video & hidden MediaPipe canvas ---------- */
 #cam,#castV{
   position:fixed;left:0;top:0;width:2px;height:2px;
   opacity:0;pointer-events:none;z-index:-2;
 }
 #mpCanvas{display:none}
-
-/* ---------- Main WebGL canvas (Passthrough + 3D Graffiti + Cast + Reticle) ---------- */
 #gl{
   position:fixed;inset:0;width:100%;height:100%;
-  display:block;z-index:1;pointer-events:none;
+  display:block;z-index:1;pointer-events:auto;
 }
 
-/* ---------- Stereo Eye Viewports (DOM Floating Panels + Spatial HUD) ---------- */
+/* ---------- Stereo Eye Viewports ---------- */
 #eyes{
   position:fixed;inset:0;z-index:3;pointer-events:none;display:none;
 }
 #eyes.active{display:block}
-.eye{
-  position:absolute;top:0;bottom:0;overflow:hidden;pointer-events:none;
-}
+.eye{position:absolute;top:0;bottom:0;overflow:hidden;pointer-events:none}
 #eyeL{left:0;width:50%}
 #eyeR{left:50%;width:50%}
 #eyes.mono #eyeL{width:100%}
 #eyes.mono #eyeR{display:none}
 #eyes.sbs::after{
   content:"";position:absolute;top:0;bottom:0;left:50%;width:1px;
-  background:rgba(0,0,0,.92);box-shadow:0 0 8px #000;pointer-events:none;z-index:40;
+  background:rgba(0,0,0,.94);box-shadow:0 0 8px #000;pointer-events:none;z-index:40;
 }
 .eye-inner{
   position:absolute;inset:0;transform-origin:50% 50%;will-change:transform;
   pointer-events:none;
 }
 
-/* ---------- Subtle VR Reticle (2D crisp overlay layer synced in both eyes) ---------- */
+/* ---------- Minimal HUD ---------- */
 .eye-hud{position:absolute;inset:0;pointer-events:none}
 .fps-pill{
   position:absolute;top:10px;left:12px;
   display:inline-flex;align-items:center;gap:6px;
   padding:4px 9px;border-radius:999px;
-  background:rgba(5,8,14,.62);border:1px solid rgba(128,220,255,.16);
+  background:rgba(5,8,14,.64);border:1px solid rgba(128,220,255,.16);
   font:600 10px/1 var(--font);letter-spacing:.04em;color:#c9d9ec;
   font-variant-numeric:tabular-nums;
   backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
 }
-.fps-pill i{
-  width:6px;height:6px;border-radius:50%;background:var(--err);display:inline-block;
-}
+.fps-pill i{width:6px;height:6px;border-radius:50%;background:var(--err);display:inline-block}
 .fps-pill i.ok{background:var(--ok);box-shadow:0 0 6px var(--ok)}
 .fps-pill i.wait{background:var(--warn)}
 .fps-pill[hidden]{display:none}
 
 .status-toast{
-  position:absolute;top:10px;left:50%;transform:translateX(-50%);
+  position:absolute;bottom:48px;left:50%;transform:translateX(-50%);
   max-width:86%;padding:5px 12px;border-radius:999px;
-  background:rgba(6,10,18,.88);border:1px solid var(--line);
+  background:rgba(6,10,18,.90);border:1px solid var(--line);
   color:#e4f0ff;font:600 11px/1.2 var(--font);letter-spacing:.02em;
-  text-align:center;opacity:0;transition:opacity .22s ease;white-space:nowrap;
+  text-align:center;opacity:0;transition:opacity .2s ease;white-space:nowrap;
   overflow:hidden;text-overflow:ellipsis;z-index:45;pointer-events:none;
 }
 .status-toast.show{opacity:1}
-#eyes.mono .status-toast{top:auto;bottom:44px}
 
-/* Bottom gaze trigger zone to open Spatial Menu hands-free */
-.gaze-trigger{
-  position:absolute;bottom:8px;left:50%;transform:translateX(-50%);
-  padding:4px 16px;border-radius:999px;
-  background:rgba(6,10,18,.48);border:1px solid rgba(128,220,255,.22);
-  color:rgba(205,230,255,.78);font:600 9px/1 var(--font);letter-spacing:.14em;
-  text-transform:uppercase;display:flex;align-items:center;gap:6px;
-  transition:border-color .15s,background .15s,color .15s;
+/* Botón manual para abrir el menú (SIN activación por gesto ni mirada) */
+.menu-fab{
+  position:absolute;bottom:10px;left:50%;transform:translateX(-50%);
+  padding:7px 18px;border-radius:999px;
+  background:rgba(8,13,22,.72);border:1px solid rgba(128,220,255,.28);
+  color:#d9ecff;font:700 10px/1 var(--font);letter-spacing:.14em;
+  text-transform:uppercase;display:inline-flex;align-items:center;gap:6px;
   pointer-events:auto;cursor:pointer;
+  box-shadow:0 8px 24px rgba(0,0,0,.45);
+  transition:border-color .14s,background .14s,transform .1s;
 }
-.gaze-trigger.hot{
-  border-color:var(--acc);background:rgba(46,230,255,.2);color:#fff;
-}
-.gaze-trigger .bar-prog{
-  width:28px;height:3px;border-radius:9px;background:rgba(255,255,255,.15);overflow:hidden;
-}
-.gaze-trigger .bar-prog i{
-  display:block;height:100%;width:0%;background:var(--acc);
-}
+.menu-fab:active{transform:translateX(-50%) scale(.95)}
+.menu-fab.open{border-color:var(--acc);background:rgba(46,230,255,.22);color:#fff}
 
-/* Hand skeleton + cursor SVG overlay (razor sharp in both eyes) */
-.hand-svg{
-  position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible;
-}
-
-/* ---------- Floating Multitasking Panels (YouTube & Web/Chat) ---------- */
+/* ---------- Floating Multitasking Panels with 3D Perspective & Depth ---------- */
 .float-win{
   position:absolute;left:50%;top:50%;
-  background:rgba(8,12,20,.82);
-  border:1px solid rgba(128,220,255,.24);
+  background:rgba(8,12,20,.84);
+  border:1px solid rgba(128,220,255,.28);
   border-radius:14px;overflow:hidden;
-  box-shadow:0 14px 40px rgba(0,0,0,.58),inset 0 1px 0 rgba(255,255,255,.06);
+  box-shadow:
+    0 24px 60px rgba(0,0,0,.72),
+    0 0 26px rgba(46,230,255,.08),
+    inset 0 1px 0 rgba(255,255,255,.10);
   transform-origin:50% 50%;will-change:transform,opacity;
   pointer-events:none;
 }
+/* Subtle corner brackets for spatial hologram depth */
+.float-win::before,.float-win::after{
+  content:"";position:absolute;width:14px;height:14px;pointer-events:none;z-index:5;
+  border-color:rgba(46,230,255,.65);border-style:solid;
+}
+.float-win::before{top:0;left:0;border-width:2px 0 0 2px;border-radius:14px 0 0 0}
+.float-win::after{bottom:0;right:0;border-width:0 2px 2px 0;border-radius:0 0 14px 0}
 .float-win.is-hidden{visibility:hidden;pointer-events:none !important}
 .float-win.interactive{pointer-events:auto}
 .win-hdr{
-  height:26px;padding:0 10px;
+  height:25px;padding:0 10px;
   display:flex;align-items:center;justify-content:space-between;gap:8px;
-  background:linear-gradient(180deg,rgba(20,30,48,.92),rgba(10,15,26,.86));
-  border-bottom:1px solid rgba(128,220,255,.14);
-  font:600 10px/1 var(--font);letter-spacing:.08em;text-transform:uppercase;color:#bdd4ec;
+  background:linear-gradient(180deg,rgba(18,28,46,.95),rgba(9,14,24,.90));
+  border-bottom:1px solid rgba(128,220,255,.16);
+  font:600 9.5px/1 var(--font);letter-spacing:.1em;text-transform:uppercase;color:#bdd4ec;
 }
 .win-hdr b{display:inline-flex;align-items:center;gap:5px;font-weight:700;color:#eaf4ff}
 .win-hdr .dot{width:6px;height:6px;border-radius:50%;background:var(--acc)}
-.win-hdr .dot.yt{background:#ff3b5c}
-.win-hdr .dot.web{background:#5294ff}
+.win-hdr .dot.yt{background:#ff3b5c;box-shadow:0 0 6px #ff3b5c}
+.win-hdr .dot.web{background:#5294ff;box-shadow:0 0 6px #5294ff}
 .win-btns{display:flex;align-items:center;gap:4px;pointer-events:auto}
 .win-btn{
   border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.07);
@@ -159,19 +149,19 @@ html,body{
   text-align:center;color:#7e93ad;font-size:10px;line-height:1.35;z-index:0;
 }
 
-/* ---------- Spatial Gesture Menu (Crisp Futuristic Sober Glass) ---------- */
+/* ---------- Spatial Menu (Manual Only) ---------- */
 .smenu{
-  position:absolute;left:50%;top:49%;transform:translate(-50%,-50%) scale(.96);
-  width:min(336px,92%);padding:9px 11px 9px;
+  position:absolute;left:50%;top:48%;transform:translate(-50%,-50%) scale(.95);
+  width:min(338px,92%);padding:10px 11px 9px;
   border-radius:16px;
-  background:rgba(8,12,20,.92);
-  border:1px solid rgba(128,220,255,.32);
-  box-shadow:0 20px 60px rgba(0,0,0,.78),0 0 0 1px rgba(46,230,255,.06),inset 0 1px 0 rgba(255,255,255,.08);
+  background:rgba(8,12,20,.93);
+  border:1px solid rgba(128,220,255,.34);
+  box-shadow:0 24px 64px rgba(0,0,0,.82),0 0 0 1px rgba(46,230,255,.06),inset 0 1px 0 rgba(255,255,255,.08);
   backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
   display:flex;flex-direction:column;gap:5.5px;
   opacity:0;visibility:hidden;pointer-events:none;
-  transition:opacity .16s ease,transform .16s ease,visibility .16s;
-  z-index:30;
+  transition:opacity .15s ease,transform .15s ease,visibility .15s;
+  z-index:32;
 }
 .smenu.open{
   opacity:1;visibility:visible;pointer-events:auto;
@@ -195,7 +185,7 @@ html,body{
 }
 .sm-colors{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
 .sm-sw{
-  height:26px;border-radius:8px;border:2px solid rgba(255,255,255,.18);
+  height:27px;border-radius:8px;border:2px solid rgba(255,255,255,.18);
   cursor:pointer;position:relative;transition:transform .12s,border-color .12s;
 }
 .sm-sw.sel{border-color:#fff;box-shadow:0 0 12px currentColor}
@@ -208,22 +198,20 @@ html,body{
 .sm-btn{
   appearance:none;border:1px solid rgba(160,210,255,.16);
   background:rgba(255,255,255,.05);color:#dce9f8;
-  border-radius:9px;min-height:26px;padding:0 6px;
+  border-radius:9px;min-height:27px;padding:0 6px;
   font:600 10px/1 var(--font);letter-spacing:.03em;
   display:flex;align-items:center;justify-content:center;gap:4px;
   cursor:pointer;transition:background .12s,border-color .12s,transform .1s;
   white-space:nowrap;
 }
 .sm-btn.sel{
-  border-color:var(--acc);background:rgba(46,230,255,.18);color:#fff;
-  box-shadow:inset 0 0 10px rgba(46,230,255,.14);
+  border-color:var(--acc);background:rgba(46,230,255,.20);color:#fff;
+  box-shadow:inset 0 0 10px rgba(46,230,255,.15);
 }
 .sm-btn.danger{border-color:rgba(255,92,114,.32);color:#ffadb8}
-.sm-btn.hot{
-  border-color:var(--acc);background:rgba(46,230,255,.28);color:#fff;transform:scale(1.03);
-}
+.sm-btn.hot{border-color:var(--acc);background:rgba(46,230,255,.30);color:#fff;transform:scale(1.03)}
 .sm-btn.flash{background:var(--acc);color:#031018;transform:scale(.96)}
-.sm-btn.mini{min-height:24px;font-size:9px;padding:0 5px}
+.sm-btn.mini{min-height:24px;font-size:9px;padding:0 4px}
 .sm-btn .sz-dot{border-radius:50%;background:currentColor;display:inline-block}
 .sm-close{
   border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.06);
@@ -232,7 +220,7 @@ html,body{
 }
 .sm-close.hot{border-color:var(--acc);background:var(--acc-soft)}
 
-/* Debug mode compact floating action bar (only shown in 1-screen Debug mode) */
+/* Debug bar (top-right, mono only) */
 #debugBar{
   position:fixed;right:12px;top:10px;z-index:35;
   display:none;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end;
@@ -241,20 +229,19 @@ html,body{
 #debugBar.active{display:flex}
 .dbg-btn{
   appearance:none;border:1px solid var(--line);
-  background:rgba(6,10,18,.78);color:var(--ink);
+  background:rgba(6,10,18,.80);color:var(--ink);
   border-radius:999px;min-height:32px;padding:0 11px;
   font:600 11px/1 var(--font);letter-spacing:.03em;cursor:pointer;
   backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
 }
 .dbg-btn.primary{border-color:var(--acc);background:var(--acc-soft);color:#fff}
-.dbg-btn.active{border-color:var(--ok);color:var(--ok)}
 
-/* ---------- Touch Mode Banner (interact directly with YouTube/Web iframe) ---------- */
+/* Touch mode banner */
 #touchBanner{
-  position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:45;
+  position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:48;
   display:none;align-items:center;gap:10px;
   padding:8px 14px;border-radius:999px;
-  background:rgba(8,12,20,.92);border:1px solid var(--acc);
+  background:rgba(8,12,20,.94);border:1px solid var(--acc);
   color:#eaf6ff;font:600 12px/1 var(--font);
   box-shadow:0 10px 30px rgba(0,0,0,.6);
 }
@@ -264,7 +251,7 @@ html,body{
   border-radius:999px;padding:6px 12px;font:700 11px/1 var(--font);cursor:pointer;
 }
 
-/* ---------- Cast Connect Modal (lightweight, works in Debug or before VR) ---------- */
+/* Cast Modal */
 #castModal{
   position:fixed;inset:0;z-index:50;display:none;place-items:center;padding:18px;
   background:rgba(3,5,10,.76);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
@@ -278,7 +265,7 @@ html,body{
 .modal-card h3{margin:0;font:700 14px/1.2 var(--font);letter-spacing:.08em;text-transform:uppercase;color:var(--acc)}
 .modal-card p{margin:0;color:var(--mut);font-size:12.5px}
 
-/* ---------- Pre-Flight Screen (AMOLED dark, futuristic & sober, thumb-friendly) ---------- */
+/* ---------- Pre-Flight Calibration Screen ---------- */
 #preflight{
   position:fixed;inset:0;z-index:60;overflow-y:auto;-webkit-overflow-scrolling:touch;
   background:
@@ -288,9 +275,7 @@ html,body{
   padding:max(18px,env(safe-area-inset-top)) 16px max(26px,env(safe-area-inset-bottom));
 }
 #preflight.hidden{display:none}
-.pf-wrap{
-  width:min(680px,100%);margin:0 auto;display:grid;gap:14px;
-}
+.pf-wrap{width:min(680px,100%);margin:0 auto;display:grid;gap:14px}
 .pf-hdr{
   display:flex;align-items:center;justify-content:space-between;gap:12px;
   padding:4px 2px 6px;border-bottom:1px solid rgba(128,220,255,.12);
@@ -304,9 +289,7 @@ html,body{
   box-shadow:0 0 18px rgba(46,230,255,.15);
 }
 .brand-mark svg{width:20px;height:20px}
-.brand h1{
-  margin:0;font:700 20px/1 var(--font);letter-spacing:.08em;color:#f5faff;
-}
+.brand h1{margin:0;font:700 20px/1 var(--font);letter-spacing:.08em;color:#f5faff}
 .brand h1 span{color:var(--acc)}
 .brand small{
   display:block;margin-top:3px;font:600 10px/1 var(--font);
@@ -317,21 +300,15 @@ html,body{
   border:1px solid rgba(128,220,255,.2);background:rgba(16,24,38,.7);
   font:600 10px/1 var(--font);letter-spacing:.08em;color:#b8d4ef;white-space:nowrap;
 }
-
 .pf-alert{
   display:none;padding:11px 14px;border-radius:14px;
   font:500 13px/1.35 var(--font);
   border:1px solid rgba(255,92,114,.4);background:rgba(255,92,114,.1);color:#ffd2d8;
 }
-.pf-alert.warn{
-  border-color:rgba(255,202,58,.4);background:rgba(255,202,58,.09);color:#ffe9a8;
-}
-.pf-alert.info{
-  border-color:rgba(46,230,255,.35);background:rgba(46,230,255,.08);color:#c8f4ff;
-}
+.pf-alert.warn{border-color:rgba(255,202,58,.4);background:rgba(255,202,58,.09);color:#ffe9a8}
+.pf-alert.info{border-color:rgba(46,230,255,.35);background:rgba(46,230,255,.08);color:#c8f4ff}
 .pf-alert.show{display:block}
 
-/* Primary action row */
 .pf-actions{display:grid;grid-template-columns:1.35fr 1fr;gap:10px}
 @media(max-width:460px){.pf-actions{grid-template-columns:1fr}}
 .btn-hero{
@@ -341,7 +318,7 @@ html,body{
   font:800 14px/1.1 var(--font);letter-spacing:.06em;text-transform:uppercase;
   cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;
   box-shadow:0 10px 28px rgba(46,230,255,.22);
-  transition:transform .12s,filter .12s;
+  transition:transform .12s;
 }
 .btn-hero:active{transform:scale(.98)}
 .btn-hero:disabled{opacity:.55;cursor:wait}
@@ -351,64 +328,38 @@ html,body{
   border-radius:16px;min-height:56px;padding:0 16px;
   font:700 13px/1.1 var(--font);letter-spacing:.05em;text-transform:uppercase;
   cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;
-  transition:border-color .15s,background .15s;
 }
-.btn-sec:active{transform:scale(.98)}
-.btn-sec:hover{border-color:var(--line-hi);background:rgba(22,32,50,.92)}
+.btn-sec:hover{border-color:var(--line-hi)}
 
-/* Cards */
 .card{
   background:var(--surf);border:1px solid rgba(128,220,255,.14);
   border-radius:18px;padding:15px 16px;display:grid;gap:12px;
 }
-.card-h{
-  display:flex;align-items:center;justify-content:space-between;gap:8px;
-}
-.card-h h2{
-  margin:0;font:700 11px/1 var(--font);letter-spacing:.14em;
-  text-transform:uppercase;color:#9fc9e8;
-}
-.card-h button{
-  border:0;background:none;color:var(--acc);font:600 11px/1 var(--font);
-  letter-spacing:.04em;cursor:pointer;padding:4px 0;
-}
+.card-h{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.card-h h2{margin:0;font:700 11px/1 var(--font);letter-spacing:.14em;text-transform:uppercase;color:#9fc9e8}
+.card-h button{border:0;background:none;color:var(--acc);font:600 11px/1 var(--font);cursor:pointer;padding:4px 0}
 
-/* Live IPD Lens Preview */
 .ipd-preview{
   position:relative;height:78px;border-radius:12px;overflow:hidden;
   background:#03050a;border:1px solid rgba(128,220,255,.12);
 }
-.ipd-preview::after{
-  content:"";position:absolute;top:0;bottom:0;left:50%;width:1px;
-  background:rgba(255,255,255,.14);
-}
-.ipd-half{
-  position:absolute;top:0;bottom:12px;width:50%;overflow:hidden;
-  display:grid;place-items:center;
-}
+.ipd-preview::after{content:"";position:absolute;top:0;bottom:0;left:50%;width:1px;background:rgba(255,255,255,.14)}
+.ipd-half{position:absolute;top:0;bottom:12px;width:50%;overflow:hidden;display:grid;place-items:center}
 .ipd-half.l{left:0}.ipd-half.r{left:50%}
 .ipd-frame{
   width:76%;height:66%;border-radius:7px;
-  border:1px dashed rgba(46,230,255,.5);
-  background:rgba(46,230,255,.06);
-  display:grid;place-items:center;
-  font:700 9px/1 var(--font);letter-spacing:.12em;color:rgba(190,238,255,.8);
-  transition:transform .06s linear;
+  border:1px dashed rgba(46,230,255,.5);background:rgba(46,230,255,.06);
+  display:grid;place-items:center;font:700 9px/1 var(--font);letter-spacing:.12em;
+  color:rgba(190,238,255,.8);transition:transform .06s linear;
 }
-.ipd-note{
-  position:absolute;bottom:4px;right:10px;font:500 9px/1 var(--font);color:#657993;
-}
+.ipd-note{position:absolute;bottom:4px;right:10px;font:500 9px/1 var(--font);color:#657993}
 
-/* Sliders */
 .sliders{display:grid;grid-template-columns:1fr 1fr;gap:12px 18px}
 @media(max-width:520px){.sliders{grid-template-columns:1fr}}
 .fld{display:grid;gap:6px}
 .fld-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .fld-top label{font:600 12.5px/1.2 var(--font);color:#dce8f6}
-.fld-val{
-  font:700 12px/1 var(--font);color:var(--acc);font-variant-numeric:tabular-nums;
-  white-space:nowrap;flex-shrink:0;
-}
+.fld-val{font:700 12px/1 var(--font);color:var(--acc);font-variant-numeric:tabular-nums;white-space:nowrap;flex-shrink:0}
 input[type=range]{
   -webkit-appearance:none;appearance:none;width:100%;height:6px;border-radius:99px;
   background:rgba(255,255,255,.12);outline:none;margin:4px 0;
@@ -423,18 +374,17 @@ input[type=range]::-moz-range-thumb{
   background:var(--acc);border:2px solid #041019;cursor:pointer;
 }
 
-/* Inputs & Toggles */
-.txt-inp{
+.txt-inp,.sel-inp{
   width:100%;min-height:46px;border-radius:12px;
-  border:1px solid rgba(128,220,255,.18);background:rgba(4,7,13,.82);
+  border:1px solid rgba(128,220,255,.18);background:rgba(4,7,13,.84);
   color:var(--ink);font:14px/1.2 var(--font);padding:0 13px;outline:none;
 }
-.txt-inp:focus{border-color:var(--acc);box-shadow:0 0 0 2px rgba(46,230,255,.14)}
+.txt-inp:focus,.sel-inp:focus{border-color:var(--acc);box-shadow:0 0 0 2px rgba(46,230,255,.14)}
 .inp-row{display:grid;grid-template-columns:1fr auto;gap:8px}
 .inp-row-2{display:grid;grid-template-columns:1fr 126px;gap:10px}
 @media(max-width:480px){.inp-row-2{grid-template-columns:1fr}}
 
-.toggles{display:flex;gap:10px;flex-wrap:wrap;padding-top:2px}
+.toggles{display:flex;gap:8px;flex-wrap:wrap;padding-top:2px}
 .tgl{
   display:inline-flex;align-items:center;gap:8px;cursor:pointer;
   padding:8px 12px;border-radius:12px;
@@ -443,9 +393,7 @@ input[type=range]::-moz-range-thumb{
 }
 .tgl input{accent-color:var(--acc);width:16px;height:16px;margin:0}
 
-.hints{
-  display:grid;grid-template-columns:repeat(3,1fr);gap:8px;
-}
+.hints{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 @media(max-width:520px){.hints{grid-template-columns:1fr}}
 .hint{
   padding:10px 12px;border-radius:12px;
@@ -453,7 +401,6 @@ input[type=range]::-moz-range-thumb{
   font-size:11.5px;color:#9eb3ca;line-height:1.35;
 }
 .hint b{display:block;color:#e6f2ff;margin-bottom:2px;font-size:11.5px}
-
 .pf-foot{
   display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;
   padding:2px 4px;font-size:11px;color:#627791;
@@ -470,19 +417,15 @@ input[type=range]::-moz-range-thumb{
 </head>
 <body>
 
-<!-- Hidden capture & inference elements -->
 <video id="cam" playsinline webkit-playsinline muted autoplay></video>
 <video id="castV" playsinline webkit-playsinline muted autoplay></video>
-<canvas id="mpCanvas" width="320" height="240"></canvas>
-
-<!-- Single WebGL Stereo/Mono Renderer (Passthrough + Space + 3D Graffiti + Cast + 3D Reticle + Aerosol Particles) -->
+<canvas id="mpCanvas" width="288" height="162"></canvas>
 <canvas id="gl"></canvas>
 
-<!-- Stereo Eye DOM Layers (YouTube SBS, Web/Chat SBS, Spatial Menu, Reticle SVG, FPS) -->
-<div id="eyes" aria-hidden="false">
+<!-- Stereo Eye DOM Layers -->
+<div id="eyes">
   <div id="eyeL" class="eye">
     <div class="eye-inner" id="innerL">
-      <!-- Floating YouTube (Left / Audio Primary) -->
       <div class="float-win is-hidden" id="ytWinL">
         <div class="win-hdr">
           <b><span class="dot yt"></span>YouTube</b>
@@ -498,7 +441,6 @@ input[type=range]::-moz-range-thumb{
         </div>
       </div>
 
-      <!-- Floating Web / Chat (Left / Primary) -->
       <div class="float-win is-hidden" id="webWinL">
         <div class="win-hdr">
           <b><span class="dot web"></span>Web / Chat</b>
@@ -514,39 +456,32 @@ input[type=range]::-moz-range-thumb{
         </div>
       </div>
 
-      <!-- Crisp Hand Skeleton & Cursor SVG (Left Eye) -->
-      <svg class="hand-svg" id="handSvgL"></svg>
-
-      <!-- Spatial Menu (Left Eye) -->
       <div class="smenu" id="menuL"></div>
 
-      <!-- HUD -->
       <div class="eye-hud">
         <div class="fps-pill" id="fpsL"><i id="dotL"></i><span id="fpsTextL">-- FPS</span></div>
         <div class="status-toast" id="toastL"></div>
-        <button class="gaze-trigger" id="gazeL" type="button">▾ Menú <span class="bar-prog"><i id="gazeBarL"></i></span></button>
+        <button class="menu-fab" id="menuFabL" type="button">▾ Menú</button>
       </div>
     </div>
   </div>
 
   <div id="eyeR" class="eye">
     <div class="eye-inner" id="innerR">
-      <!-- Floating YouTube Mirror (Right / Always Muted to prevent echo) -->
       <div class="float-win is-hidden" id="ytWinR">
         <div class="win-hdr">
           <b><span class="dot yt"></span>YouTube</b>
-          <div class="win-btns"><span class="win-btn">SBS</span></div>
+          <div class="win-btns"><span class="win-btn">3D SBS</span></div>
         </div>
         <div class="win-body">
           <iframe id="ytFrameR" allow="encrypted-media" referrerpolicy="strict-origin-when-cross-origin" style="pointer-events:none"></iframe>
         </div>
       </div>
 
-      <!-- Floating Web / Chat Mirror (Right) -->
       <div class="float-win is-hidden" id="webWinR">
         <div class="win-hdr">
           <b><span class="dot web"></span>Web / Chat</b>
-          <div class="win-btns"><span class="win-btn">SBS</span></div>
+          <div class="win-btns"><span class="win-btn">3D SBS</span></div>
         </div>
         <div class="win-body web-aspect">
           <div class="win-tip">Vista espejo SBS.</div>
@@ -554,23 +489,18 @@ input[type=range]::-moz-range-thumb{
         </div>
       </div>
 
-      <!-- Crisp Hand Skeleton & Cursor SVG (Right Eye) -->
-      <svg class="hand-svg" id="handSvgR"></svg>
-
-      <!-- Spatial Menu Mirror (Right Eye) -->
       <div class="smenu" id="menuR"></div>
 
-      <!-- HUD -->
       <div class="eye-hud">
         <div class="fps-pill" id="fpsR"><i id="dotR"></i><span id="fpsTextR">-- FPS</span></div>
         <div class="status-toast" id="toastR"></div>
-        <button class="gaze-trigger" id="gazeR" type="button">▾ Menú <span class="bar-prog"><i id="gazeBarR"></i></span></button>
+        <button class="menu-fab" id="menuFabR" type="button">▾ Menú</button>
       </div>
     </div>
   </div>
 </div>
 
-<!-- Compact Action Bar (Debug 1-Screen Mode Only) -->
+<!-- Debug Mode Top-Right Bar -->
 <div id="debugBar">
   <button class="dbg-btn primary" id="dbgMenuBtn" type="button">Menú</button>
   <button class="dbg-btn" id="dbgUndoBtn" type="button">Deshacer</button>
@@ -579,17 +509,17 @@ input[type=range]::-moz-range-thumb{
   <button class="dbg-btn" id="dbgExitBtn" type="button">Calibrar</button>
 </div>
 
-<!-- Direct Touch Banner (when interacting directly with YouTube/Web iframe) -->
+<!-- Touch Mode Banner -->
 <div id="touchBanner">
   <span>Modo táctil activo · Tocá la ventana para interactuar</span>
   <button id="touchDoneBtn" type="button">Listo</button>
 </div>
 
-<!-- Cast PC/PS5 Modal -->
+<!-- Cast Modal -->
 <div id="castModal">
   <div class="modal-card">
     <h3>Cast PC / PS5 (WebRTC)</h3>
-    <p>Abrí <b>cast.html</b> en Chrome en tu PC o Mac, iniciá la transmisión y escribí el código de 4 dígitos:</p>
+    <p>Abrí <b>cast.html</b> en Chrome o Edge en tu PC/Mac, iniciá la transmisión y escribí el código de 4 dígitos:</p>
     <div class="inp-row">
       <input id="castModalCode" class="txt-inp" type="text" inputmode="numeric" maxlength="4" placeholder="Ej: 4821" autocomplete="off">
       <button id="castModalGo" class="small-btn" type="button">Conectar</button>
@@ -617,10 +547,10 @@ input[type=range]::-moz-range-thumb{
         </div>
         <div>
           <h1>SK·<span>VISION</span></h1>
-          <small>AR / VR Box · Snapdragon 685 Tuned</small>
+          <small>v2.1 · Stereo 3D &amp; Spray Volumétrico</small>
         </div>
       </div>
-      <span class="pf-badge">720p30 · MP 16Hz</span>
+      <span class="pf-badge">Brave / 685</span>
     </header>
 
     <div class="pf-alert" id="pfAlert" role="alert"></div>
@@ -634,10 +564,10 @@ input[type=range]::-moz-range-thumb{
       </button>
     </div>
 
-    <!-- Calibración VR Box -->
+    <!-- Calibración Óptica y Profundidad -->
     <section class="card">
       <div class="card-h">
-        <h2>Calibración Óptica VR Box (6.67&Prime; AMOLED)</h2>
+        <h2>Calibración VR Box &amp; Profundidad 3D</h2>
         <button id="resetCal" type="button">Restablecer</button>
       </div>
 
@@ -666,39 +596,54 @@ input[type=range]::-moz-range-thumb{
 
         <div class="fld">
           <div class="fld-top">
-            <label for="slPinch">Sensibilidad gesto pinza</label>
-            <span class="fld-val" id="valPinch">Normal (0.36)</span>
+            <label for="slDepth">Profundidad estéreo 3D</label>
+            <span class="fld-val" id="valDepth">38</span>
           </div>
-          <input id="slPinch" type="range" min="0.22" max="0.52" step="0.01" value="0.36">
+          <input id="slDepth" type="range" min="0" max="64" step="2" value="38">
+        </div>
+
+        <div class="fld">
+          <div class="fld-top">
+            <label for="slPinch">Sensibilidad gesto pinza</label>
+            <span class="fld-val" id="valPinch">Normal (0.37)</span>
+          </div>
+          <input id="slPinch" type="range" min="0.22" max="0.54" step="0.01" value="0.37">
         </div>
 
         <div class="fld">
           <div class="fld-top">
             <label for="slYtOp">Opacidad ventana YouTube</label>
-            <span class="fld-val" id="valYtOp">78%</span>
+            <span class="fld-val" id="valYtOp">82%</span>
           </div>
-          <input id="slYtOp" type="range" min="25" max="100" step="1" value="78">
+          <input id="slYtOp" type="range" min="25" max="100" step="1" value="82">
+        </div>
+
+        <div class="fld">
+          <label for="selCamQ" style="font:600 12.5px/1.2 var(--font);color:#dce8f6">Resolución cámara (libera GPU para graffiti)</label>
+          <select id="selCamQ" class="sel-inp">
+            <option value="eco">Eco · 640×360 (máximo FPS)</option>
+            <option value="bal" selected>Balanceada · 960×540 (rec. 685)</option>
+            <option value="hd">Alta · 1280×720 (más fondo)</option>
+          </select>
         </div>
       </div>
 
       <div class="toggles">
         <label class="tgl"><input id="chkFps" type="checkbox" checked> Contador FPS</label>
-        <label class="tgl"><input id="chkHands" type="checkbox" checked> Hand Tracking (16 FPS)</label>
-        <label class="tgl"><input id="chkSkel" type="checkbox" checked> Esqueleto de mano</label>
+        <label class="tgl"><input id="chkGrid" type="checkbox" checked> Grilla espacial 3D</label>
+        <label class="tgl"><input id="chkHands" type="checkbox" checked> Hand Tracking (288×162)</label>
+        <label class="tgl"><input id="chkSkel" type="checkbox" checked> Esqueleto 3D</label>
         <label class="tgl"><input id="chkSpace" type="checkbox"> Fondo Espacio</label>
       </div>
     </section>
 
     <!-- Multitarea -->
     <section class="card">
-      <div class="card-h">
-        <h2>Multitarea Flotante &amp; Casting</h2>
-      </div>
-
+      <div class="card-h"><h2>Multitarea Flotante &amp; Casting</h2></div>
       <div class="fld">
         <div class="fld-top">
           <label for="ytInput">Link o ID de YouTube (por defecto Lo-Fi Hip-Hop)</label>
-          <span class="fld-val" id="ytValid">OK</span>
+          <span class="fld-val" id="ytValid">ID OK</span>
         </div>
         <div class="inp-row">
           <input id="ytInput" class="txt-inp" type="text" placeholder="Pegá un link o ID de YouTube" autocomplete="off" spellcheck="false">
@@ -718,11 +663,10 @@ input[type=range]::-moz-range-thumb{
       </div>
     </section>
 
-    <!-- Guía rápida -->
     <div class="hints">
-      <div class="hint"><b>Pinza (Pulgar + Índice)</b>Activá el aerosol 3D y pintá graffiti flotante anclado al giroscopio.</div>
-      <div class="hint"><b>Palma abierta 1 seg</b>Desplegá el menú espacial (o mirá al gatillo inferior <b>▾ MENÚ</b>).</div>
-      <div class="hint"><b>Optimizado 685</b>Cámara 720p30, render 60 FPS desacoplado y MediaPipe Lite 320×240.</div>
+      <div class="hint"><b>Menú solo por clic</b>El menú ya no se abre solo con la mano ni al mirar abajo: solo cuando tocás <b>▾ Menú</b>.</div>
+      <div class="hint"><b>Spray dinámico real</b>Lento = trazo grueso con gotas. Rápido = línea fina ágil. Trazos anclados con profundidad estéreo real.</div>
+      <div class="hint"><b>Tracking más veloz</b>MediaPipe 16:9 exacto (`288×162`), filtro adaptativo sin lag y esqueleto 3D en GPU.</div>
     </div>
 
     <footer class="pf-foot">
@@ -732,7 +676,6 @@ input[type=range]::-moz-range-thumb{
   </div>
 </div>
 
-<!-- Three.js importmap (ES Module, CDN verificado) -->
 <script type="importmap">
 {
   "imports": {
@@ -748,10 +691,10 @@ import * as THREE from 'three';
   'use strict';
 
   /* =========================================================================
-   * 1. CONFIGURACIÓN, CONSTANTES Y PERSISTENCIA (localStorage)
+   * 1. CONFIGURACIÓN Y PERSISTENCIA
    * ========================================================================= */
-  const CFG_KEY = 'skv_cfg_v2';
-  const DEFAULT_YT = 'lTRiuFIWV54'; // 1 A.M Study Session [lofi hip hop]
+  const CFG_KEY = 'skv_cfg_v3';
+  const DEFAULT_YT = 'lTRiuFIWV54';
   const DEFAULT_WEB = 'https://en.m.wikipedia.org/wiki/Street_art';
 
   const NEON_COLORS = [
@@ -763,32 +706,40 @@ import * as THREE from 'three';
     { name: 'Violeta',  hex: '#a64dff' }
   ];
   const BRUSHES = [
-    { id: 'thin',   label: 'Fino',    width: 14, dot: 5 },
-    { id: 'med',    label: 'Medio',   width: 28, dot: 9 },
-    { id: 'fat',    label: 'Fat Cap', width: 52, dot: 13 }
+    { id: 'thin', label: 'Fino',    width: 15, dot: 5 },
+    { id: 'med',  label: 'Medio',   width: 32, dot: 9 },
+    { id: 'fat',  label: 'Fat Cap', width: 58, dot: 13 }
   ];
+  const CAM_PRESETS = {
+    eco: { w: 640,  h: 360 },
+    bal: { w: 960,  h: 540 },
+    hd:  { w: 1280, h: 720 }
+  };
 
-  // Límites térmicos y de memoria para Redmi Note 13 4G (Snapdragon 685)
-  const MAX_STROKES = 100;
-  const MAX_POINTS_PER_STROKE = 320;
-  const MAX_TOTAL_VERTICES = 60000;
-  const MP_WIDTH = 320;
-  const MP_HEIGHT = 240;
-  const MP_MIN_INTERVAL = 62.5; // ~16 FPS (rango obligatorio 15-18 FPS)
+  // Presupuesto de memoria / rendimiento para Redmi Note 13 4G (Snapdragon 685)
+  const MAX_STROKES = 110;
+  const MAX_POINTS_PER_STROKE = 300;
+  const MAX_TOTAL_VERTICES = 68000;
+  const MP_W = 288;          // 16:9 exacto (-40% píxeles vs 320x240, 0 distorsión)
+  const MP_H = 162;
+  const MP_MIN_INTERVAL = 45; // Hasta ~20-22 FPS reales si el CPU/GPU llega
   const MP_CDN = 'https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240';
   const PEERJS_CDN = 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';
   const WORLD_FOV = 66;
-  const PANEL_YT_DIST = 1650;
-  const PANEL_WEB_DIST = 1480;
-  const PANEL_CAST_DIST = 1720;
-  const MAX_DPR = 1.5; // Evita sobrecalentamiento GPU en AMOLED 2.75x
+  const PANEL_YT_DIST = 1750;
+  const PANEL_WEB_DIST = 1580;
+  const PANEL_CAST_DIST = 1800;
+  const MAX_DPR = 1.75; // Prioriza nitidez de graffiti 3D al bajar cámara a 960x540
 
   const DEFAULT_CFG = {
-    ipd: 0,           // % ajuste por ojo (-16 a +16)
-    scale: 92,        // % escala/zoom VR Box (60 a 115)
-    pinch: 0.36,      // umbral ratio pinza (0.22 a 0.52)
-    ytOpacity: 78,    // % opacidad ventana YouTube (25 a 100)
+    ipd: 0,
+    scale: 92,
+    depth3d: 38,     // Baseline binocular real (antes fijo en 18 -> ahora configurable hasta 64)
+    pinch: 0.37,
+    ytOpacity: 82,
+    camQ: 'bal',
     showFps: true,
+    showGrid: true,
     handsOn: true,
     showSkel: true,
     spaceMode: false,
@@ -801,71 +752,51 @@ import * as THREE from 'three';
 
   function loadCfg() {
     try {
-      const raw = localStorage.getItem(CFG_KEY);
+      const raw = localStorage.getItem(CFG_KEY) || localStorage.getItem('skv_cfg_v2');
       if (!raw) return { ...DEFAULT_CFG };
-      const parsed = JSON.parse(raw);
-      return { ...DEFAULT_CFG, ...parsed };
-    } catch {
-      return { ...DEFAULT_CFG };
-    }
+      return { ...DEFAULT_CFG, ...JSON.parse(raw) };
+    } catch { return { ...DEFAULT_CFG }; }
   }
   const cfg = loadCfg();
   function saveCfg() {
     try { localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); } catch {}
   }
+  const clampInt = (v, a, b) => Math.min(b, Math.max(a, Math.round(+v || 0)));
 
   /* =========================================================================
-   * 2. REFERENCIAS DOM
+   * 2. DOM
    * ========================================================================= */
   const $ = id => document.getElementById(id);
-  const cam = $('cam');
-  const castV = $('castV');
-  const mpCanvas = $('mpCanvas');
-  const mpCtx = mpCanvas.getContext('2d', { alpha: false, willReadFrequently: false });
-  const glCanvas = $('gl');
-  const eyesEl = $('eyes');
-  const eyeL = $('eyeL'), eyeR = $('eyeR');
+  const cam = $('cam'), castV = $('castV'), mpCanvas = $('mpCanvas');
+  const mpCtx = mpCanvas.getContext('2d', { alpha: false });
+  const glCanvas = $('gl'), eyesEl = $('eyes');
   const innerL = $('innerL'), innerR = $('innerR');
   const ytWinL = $('ytWinL'), ytWinR = $('ytWinR');
   const ytFrameL = $('ytFrameL'), ytFrameR = $('ytFrameR');
   const webWinL = $('webWinL'), webWinR = $('webWinR');
   const webFrameL = $('webFrameL'), webFrameR = $('webFrameR');
-  const handSvgL = $('handSvgL'), handSvgR = $('handSvgR');
   const menuL = $('menuL'), menuR = $('menuR');
+  const menuFabL = $('menuFabL'), menuFabR = $('menuFabR');
   const fpsL = $('fpsL'), fpsR = $('fpsR');
   const dotL = $('dotL'), dotR = $('dotR');
   const fpsTextL = $('fpsTextL'), fpsTextR = $('fpsTextR');
   const toastL = $('toastL'), toastR = $('toastR');
-  const gazeL = $('gazeL'), gazeR = $('gazeR');
-  const gazeBarL = $('gazeBarL'), gazeBarR = $('gazeBarR');
-  const debugBar = $('debugBar');
-  const touchBanner = $('touchBanner');
-  const castModal = $('castModal');
-  const preflight = $('preflight');
-  const pfAlert = $('pfAlert');
+  const debugBar = $('debugBar'), touchBanner = $('touchBanner');
+  const castModal = $('castModal'), preflight = $('preflight'), pfAlert = $('pfAlert');
 
-  /* =========================================================================
-   * 3. UTILIDADES (Alertas, Toast, YouTube ID, Carga de scripts)
-   * ========================================================================= */
   function showPfAlert(msg, kind = 'error') {
     pfAlert.textContent = msg;
     pfAlert.className = 'pf-alert show' + (kind === 'warn' ? ' warn' : kind === 'info' ? ' info' : '');
   }
-  function clearPfAlert() {
-    pfAlert.className = 'pf-alert';
-    pfAlert.textContent = '';
-  }
+  function clearPfAlert() { pfAlert.className = 'pf-alert'; pfAlert.textContent = ''; }
 
   let toastTimer = null;
-  function toast(msg, ms = 2200) {
-    toastL.textContent = msg;
-    toastR.textContent = msg;
-    toastL.classList.add('show');
-    toastR.classList.add('show');
+  function toast(msg, ms = 1900) {
+    toastL.textContent = msg; toastR.textContent = msg;
+    toastL.classList.add('show'); toastR.classList.add('show');
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => {
-      toastL.classList.remove('show');
-      toastR.classList.remove('show');
+      toastL.classList.remove('show'); toastR.classList.remove('show');
     }, ms);
   }
 
@@ -885,7 +816,7 @@ import * as THREE from 'three';
     return 'https://en.m.wikipedia.org/w/index.php?search=' + encodeURIComponent(s);
   }
 
-  function loadScriptOnce(src, timeoutMs = 15000) {
+  function loadScriptOnce(src, timeoutMs = 18000) {
     return new Promise((resolve, reject) => {
       const existing = document.querySelector(`script[src="${src}"]`);
       if (existing) {
@@ -895,56 +826,38 @@ import * as THREE from 'three';
         return;
       }
       const sc = document.createElement('script');
-      sc.src = src;
-      sc.async = true;
-      sc.crossOrigin = 'anonymous';
-      const t = setTimeout(() => reject(new Error('Tiempo de espera agotado al cargar ' + src)), timeoutMs);
+      sc.src = src; sc.async = true; sc.crossOrigin = 'anonymous';
+      const t = setTimeout(() => reject(new Error('Tiempo de espera agotado')), timeoutMs);
       sc.onload = () => { clearTimeout(t); sc.dataset.loaded = '1'; resolve(); };
-      sc.onerror = () => { clearTimeout(t); sc.remove(); reject(new Error('Error de red al cargar librería externa')); };
+      sc.onerror = () => { clearTimeout(t); sc.remove(); reject(new Error('Error de red cargando librería')); };
       document.head.appendChild(sc);
     });
   }
 
   /* =========================================================================
-   * 4. ESTADO DE APLICACIÓN
+   * 3. ESTADO GLOBAL
    * ========================================================================= */
-  let sbsMode = true;
-  let running = false;
-  let rafId = 0;
+  let sbsMode = true, running = false, rafId = 0;
   let W = innerWidth, H = innerHeight;
   let eyeW = Math.floor(W / 2), eyeH = H;
-  let wakeLock = null;
-  let camStream = null;
-  let camActive = false;
-  let motionOK = false;
-  let touchModeTarget = null; // null | 'yt' | 'web'
-
-  // Visibilidad de ventanas flotantes
-  let ytVisible = true;
-  let webVisible = false;
-  let castVisible = false;
-  let menuOpen = false;
-
-  // Color & grosor activos
+  let wakeLock = null, camStream = null, camActive = false, camActivePreset = '';
+  let motionOK = false, touchModeTarget = null;
+  let ytVisible = true, webVisible = false, castVisible = false, menuOpen = false;
   let colorIdx = clampInt(cfg.colorIdx, 0, NEON_COLORS.length - 1);
   let brushIdx = clampInt(cfg.brushIdx, 0, BRUSHES.length - 1);
-  function clampInt(v, a, b) { v = Math.round(+v || 0); return Math.min(b, Math.max(a, v)); }
 
   /* =========================================================================
-   * 5. RENDERER THREE.JS (Único contexto WebGL para Stereo SBS / Mono)
+   * 4. THREE.JS STEREO RENDERER
    * ========================================================================= */
   const renderer = new THREE.WebGLRenderer({
-    canvas: glCanvas,
-    antialias: true,
-    alpha: false,
-    powerPreference: 'high-performance'
+    canvas: glCanvas, antialias: true, alpha: false, powerPreference: 'high-performance'
   });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, MAX_DPR));
   renderer.setClearColor(0x05070c, 1);
   renderer.autoClear = false;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 
-  // Escena de fondo (Passthrough video o Espacio)
+  // Fondo Passthrough Video
   const bgScene = new THREE.Scene();
   const bgCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   const camTex = new THREE.VideoTexture(cam);
@@ -958,97 +871,159 @@ import * as THREE from 'three';
       uTex: { value: camTex },
       uScale: { value: new THREE.Vector2(1, 1) },
       uHasTex: { value: 0.0 },
-      uDim: { value: 0.96 }
+      uDim: { value: 0.92 }
     },
-    vertexShader: `
-      varying vec2 vUv;
-      void main() {
-        vUv = uv;
-        gl_Position = vec4(position.xy, 0.0, 1.0);
-      }
-    `,
+    vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy,0.,1.); }`,
     fragmentShader: `
-      uniform sampler2D uTex;
-      uniform vec2 uScale;
-      uniform float uHasTex;
-      uniform float uDim;
+      uniform sampler2D uTex; uniform vec2 uScale; uniform float uHasTex; uniform float uDim;
       varying vec2 vUv;
-      void main() {
-        if (uHasTex < 0.5) {
-          gl_FragColor = vec4(0.02, 0.03, 0.055, 1.0);
-          return;
-        }
+      void main(){
+        if(uHasTex < 0.5){ gl_FragColor = vec4(0.018,0.025,0.048,1.0); return; }
         vec2 uv = (vUv - 0.5) * uScale + 0.5;
         vec3 col = texture2D(uTex, uv).rgb * uDim;
-        gl_FragColor = vec4(col, 1.0);
+        // Sutil viñeta para sensación de lente y realce del graffiti neón
+        float vig = 1.0 - smoothstep(0.55, 1.05, length((vUv - 0.5) * 1.45));
+        gl_FragColor = vec4(col * (0.76 + 0.24 * vig), 1.0);
       }
     `,
-    depthTest: false,
-    depthWrite: false
+    depthTest: false, depthWrite: false
   });
-  const bgQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), bgMat);
-  bgScene.add(bgQuad);
+  bgScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), bgMat));
 
-  // Escena 3D principal (Graffiti, Espacio, Cast WebGL, Retícula 3D, Partículas)
+  // Escena 3D principal
   const glScene = new THREE.Scene();
   const centerCam = new THREE.PerspectiveCamera(WORLD_FOV, 1, 10, 22000);
   const stereoCamL = new THREE.PerspectiveCamera(WORLD_FOV, 1, 10, 22000);
   const stereoCamR = new THREE.PerspectiveCamera(WORLD_FOV, 1, 10, 22000);
   const UP = new THREE.Vector3(0, 1, 0);
 
-  // Starfield para Modo Espacio (900 puntos livianos)
+  // Grilla espacial de piso + anillos de profundidad (da sensación real de espacio 3D anclado)
+  const floorGridMat = new THREE.ShaderMaterial({
+    uniforms: { uColor: { value: new THREE.Color('#2ee6ff') } },
+    vertexShader: `
+      varying vec3 vWorld;
+      void main(){
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vWorld = wp.xyz;
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 uColor;
+      varying vec3 vWorld;
+      void main(){
+        vec2 p = vWorld.xz / 260.0;
+        vec2 g = abs(fract(p - 0.5) - 0.5) / max(fwidth(p), vec2(0.001));
+        float line = 1.0 - min(min(g.x, g.y), 1.0);
+        float d = length(vWorld.xz);
+        float ring = smoothstep(14.0, 0.0, abs(d - 950.0)) * 0.45 + smoothstep(16.0, 0.0, abs(d - 1750.0)) * 0.35;
+        float fade = 1.0 - smoothstep(420.0, 2700.0, d);
+        float a = clamp((line * 0.24 + ring * 0.55) * fade, 0.0, 0.42);
+        if(a < 0.01) discard;
+        gl_FragColor = vec4(uColor, a);
+      }
+    `,
+    transparent: true, depthWrite: false, side: THREE.DoubleSide
+  });
+  const floorGrid = new THREE.Mesh(new THREE.PlaneGeometry(5600, 5600, 1, 1), floorGridMat);
+  floorGrid.rotation.x = -Math.PI / 2;
+  floorGrid.position.y = -480;
+  floorGrid.visible = !!cfg.showGrid;
+  glScene.add(floorGrid);
+
+  // Starfield para Modo Espacio
   const starGeo = new THREE.BufferGeometry();
-  const starCount = 900;
+  const starCount = 850;
   const starPos = new Float32Array(starCount * 3);
   const starCol = new Float32Array(starCount * 3);
   for (let i = 0; i < starCount; i++) {
-    const v = new THREE.Vector3().randomDirection().multiplyScalar(6500 + Math.random() * 2500);
+    const v = new THREE.Vector3().randomDirection().multiplyScalar(6200 + Math.random() * 2400);
     starPos[i * 3] = v.x; starPos[i * 3 + 1] = v.y; starPos[i * 3 + 2] = v.z;
-    const tint = 0.65 + Math.random() * 0.35;
-    starCol[i * 3] = tint * (0.85 + Math.random() * 0.15);
-    starCol[i * 3 + 1] = tint * (0.9 + Math.random() * 0.1);
-    starCol[i * 3 + 2] = tint;
+    const t = 0.65 + Math.random() * 0.35;
+    starCol[i * 3] = t * 0.9; starCol[i * 3 + 1] = t * 0.95; starCol[i * 3 + 2] = t;
   }
   starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
   starGeo.setAttribute('color', new THREE.BufferAttribute(starCol, 3));
   const starField = new THREE.Points(starGeo, new THREE.PointsMaterial({
-    size: 28, vertexColors: true, transparent: true, opacity: 0.88, sizeAttenuation: true, depthWrite: false
+    size: 26, vertexColors: true, transparent: true, opacity: 0.9, depthWrite: false
   }));
   starField.visible = !!cfg.spaceMode;
   glScene.add(starField);
 
-  /* ---------- Retícula / Puntero 3D brillante (sigue landmark 8) ---------- */
+  // Textura radial suave para partículas de aerosol (adiós cuadrados feos!)
+  function makeSprayDotTexture() {
+    const c = document.createElement('canvas');
+    c.width = 64; c.height = 64;
+    const x = c.getContext('2d');
+    const g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+    g.addColorStop(0.0, 'rgba(255,255,255,1)');
+    g.addColorStop(0.28, 'rgba(255,255,255,0.72)');
+    g.addColorStop(0.65, 'rgba(255,255,255,0.18)');
+    g.addColorStop(1.0, 'rgba(255,255,255,0)');
+    x.fillStyle = g;
+    x.fillRect(0, 0, 64, 64);
+    const tex = new THREE.CanvasTexture(c);
+    tex.needsUpdate = true;
+    return tex;
+  }
+  const sprayDotTex = makeSprayDotTexture();
+
+  /* ---------- Esqueleto 3D en WebGL (0 DOM churn, estéreo real en ambos ojos) ---------- */
+  const BONES = [
+    [0,1],[1,2],[2,3],[3,4],
+    [0,5],[5,6],[6,7],[7,8],
+    [5,9],[9,10],[10,11],[11,12],
+    [9,13],[13,14],[14,15],[15,16],
+    [13,17],[17,18],[18,19],[19,20],
+    [0,17]
+  ];
+  const skelPos = new Float32Array(BONES.length * 2 * 3);
+  const skelGeo = new THREE.BufferGeometry();
+  const skelPosAttr = new THREE.BufferAttribute(skelPos, 3);
+  skelPosAttr.setUsage(THREE.DynamicDrawUsage);
+  skelGeo.setAttribute('position', skelPosAttr);
+  const skelMat = new THREE.LineBasicMaterial({
+    color: 0x8beeff, transparent: true, opacity: 0.52, depthTest: false
+  });
+  const skelLines = new THREE.LineSegments(skelGeo, skelMat);
+  skelLines.frustumCulled = false;
+  skelLines.renderOrder = 18;
+  skelLines.visible = false;
+  glScene.add(skelLines);
+
+  /* ---------- Retícula 3D de boquilla aerosol ---------- */
   const reticleGroup = new THREE.Group();
-  const retRingGeo = new THREE.RingGeometry(18, 25, 28);
   const retRingMat = new THREE.MeshBasicMaterial({
     color: new THREE.Color(NEON_COLORS[colorIdx].hex),
-    side: THREE.DoubleSide, transparent: true, opacity: 0.92, depthTest: false
+    side: THREE.DoubleSide, transparent: true, opacity: 0.94, depthTest: false
   });
-  const retRing = new THREE.Mesh(retRingGeo, retRingMat);
-  const retCoreGeo = new THREE.CircleGeometry(6, 16);
-  const retCoreMat = new THREE.MeshBasicMaterial({
-    color: 0xffffff, side: THREE.DoubleSide, transparent: true, opacity: 0.98, depthTest: false
-  });
-  const retCore = new THREE.Mesh(retCoreGeo, retCoreMat);
-  const retHaloGeo = new THREE.RingGeometry(25, 42, 28);
   const retHaloMat = new THREE.MeshBasicMaterial({
+    map: sprayDotTex,
     color: new THREE.Color(NEON_COLORS[colorIdx].hex),
-    side: THREE.DoubleSide, transparent: true, opacity: 0.25, depthTest: false, blending: THREE.AdditiveBlending
+    side: THREE.DoubleSide, transparent: true, opacity: 0.5,
+    depthTest: false, blending: THREE.AdditiveBlending
   });
-  const retHalo = new THREE.Mesh(retHaloGeo, retHaloMat);
+  const retRing = new THREE.Mesh(new THREE.RingGeometry(16, 22, 32), retRingMat);
+  const retCore = new THREE.Mesh(
+    new THREE.CircleGeometry(5, 16),
+    new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, transparent: true, opacity: 0.98, depthTest: false })
+  );
+  const retHalo = new THREE.Mesh(new THREE.PlaneGeometry(92, 92), retHaloMat);
   reticleGroup.add(retHalo, retRing, retCore);
-  reticleGroup.renderOrder = 20;
+  reticleGroup.renderOrder = 22;
   reticleGroup.visible = false;
   glScene.add(reticleGroup);
 
-  /* ---------- Pool fijo de partículas aerosol (ZERO allocations en loop) ---------- */
-  const MAX_PARTICLES = 160;
-  const pPos = new Float32Array(MAX_PARTICLES * 3);
-  const pCol = new Float32Array(MAX_PARTICLES * 3);
-  const pVel = new Float32Array(MAX_PARTICLES * 3);
-  const pLife = new Float32Array(MAX_PARTICLES);
+  /* ---------- Pool fijo de partículas aerosol suaves (textura radial!) ---------- */
+  const MAX_PARTS = 180;
+  const pPos = new Float32Array(MAX_PARTS * 3);
+  const pCol = new Float32Array(MAX_PARTS * 3);
+  const pVel = new Float32Array(MAX_PARTS * 3);
+  const pLife = new Float32Array(MAX_PARTS);
+  const pMaxLife = new Float32Array(MAX_PARTS);
   let pCursor = 0;
-  for (let i = 0; i < MAX_PARTICLES; i++) pPos[i * 3 + 1] = -99999;
+  for (let i = 0; i < MAX_PARTS; i++) pPos[i * 3 + 1] = -99999;
+
   const partGeo = new THREE.BufferGeometry();
   const pPosAttr = new THREE.BufferAttribute(pPos, 3);
   const pColAttr = new THREE.BufferAttribute(pCol, 3);
@@ -1057,81 +1032,104 @@ import * as THREE from 'three';
   partGeo.setAttribute('position', pPosAttr);
   partGeo.setAttribute('color', pColAttr);
   const partMat = new THREE.PointsMaterial({
-    size: 16, vertexColors: true, transparent: true, opacity: 0.72,
-    depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true
+    size: 46, map: sprayDotTex, vertexColors: true,
+    transparent: true, opacity: 0.62, depthWrite: false,
+    blending: THREE.AdditiveBlending, sizeAttenuation: true
   });
   const particles = new THREE.Points(partGeo, partMat);
   particles.frustumCulled = false;
-  particles.renderOrder = 12;
+  particles.renderOrder = 14;
   glScene.add(particles);
 
-  function spawnSprayBurst(origin, colorObj, spread) {
-    for (let k = 0; k < 2; k++) {
+  const tmpColObj = new THREE.Color();
+  function spawnSprayMist(origin, hexStr, spread) {
+    tmpColObj.set(hexStr);
+    const count = brushIdx === 2 ? 4 : 2;
+    for (let k = 0; k < count; k++) {
       const i = pCursor;
-      pCursor = (pCursor + 1) % MAX_PARTICLES;
-      pPos[i * 3] = origin.x + (Math.random() - 0.5) * spread;
+      pCursor = (pCursor + 1) % MAX_PARTS;
+      pPos[i * 3]     = origin.x + (Math.random() - 0.5) * spread;
       pPos[i * 3 + 1] = origin.y + (Math.random() - 0.5) * spread;
       pPos[i * 3 + 2] = origin.z + (Math.random() - 0.5) * spread;
-      pVel[i * 3] = (Math.random() - 0.5) * 90;
-      pVel[i * 3 + 1] = (Math.random() - 0.5) * 90 - 15;
+      pVel[i * 3]     = (Math.random() - 0.5) * 115;
+      pVel[i * 3 + 1] = (Math.random() - 0.5) * 95 - 24;
       pVel[i * 3 + 2] = (Math.random() - 0.5) * 90;
-      pCol[i * 3] = colorObj.r;
-      pCol[i * 3 + 1] = colorObj.g;
-      pCol[i * 3 + 2] = colorObj.b;
-      pLife[i] = 0.28 + Math.random() * 0.22;
+      pCol[i * 3]     = tmpColObj.r;
+      pCol[i * 3 + 1] = tmpColObj.g;
+      pCol[i * 3 + 2] = tmpColObj.b;
+      pMaxLife[i] = 0.28 + Math.random() * 0.24;
+      pLife[i] = pMaxLife[i];
     }
   }
   function updateParticles(dt) {
     let dirty = false;
-    for (let i = 0; i < MAX_PARTICLES; i++) {
+    for (let i = 0; i < MAX_PARTS; i++) {
       if (pLife[i] <= 0) continue;
       dirty = true;
       pLife[i] -= dt;
       if (pLife[i] <= 0) {
         pPos[i * 3 + 1] = -99999;
       } else {
-        pPos[i * 3] += pVel[i * 3] * dt;
+        const drag = Math.exp(-dt * 4.5);
+        pVel[i * 3] *= drag; pVel[i * 3 + 1] = pVel[i * 3 + 1] * drag - 18 * dt; pVel[i * 3 + 2] *= drag;
+        pPos[i * 3]     += pVel[i * 3] * dt;
         pPos[i * 3 + 1] += pVel[i * 3 + 1] * dt;
         pPos[i * 3 + 2] += pVel[i * 3 + 2] * dt;
-        const fade = Math.max(0, pLife[i] / 0.5);
-        pCol[i * 3] *= (0.94 + 0.05 * fade);
-        pCol[i * 3 + 1] *= (0.94 + 0.05 * fade);
-        pCol[i * 3 + 2] *= (0.94 + 0.05 * fade);
+        const fade = pLife[i] / pMaxLife[i];
+        pCol[i * 3] *= (0.90 + 0.09 * fade);
+        pCol[i * 3 + 1] *= (0.90 + 0.09 * fade);
+        pCol[i * 3 + 2] *= (0.90 + 0.09 * fade);
       }
     }
-    if (dirty) {
-      pPosAttr.needsUpdate = true;
-      pColAttr.needsUpdate = true;
-    }
+    if (dirty) { pPosAttr.needsUpdate = true; pColAttr.needsUpdate = true; }
   }
 
   /* =========================================================================
-   * 6. MOTOR DE GRAFFITI 3D (Cintas Neón Suavizadas + Límite de Vértices)
+   * 5. MOTOR DE GRAFFITI 3D VOLUMÉTRICO (Tapas redondas + Velocidad + Drips)
    * ========================================================================= */
-  // Cache de materiales compartidos (cero fugas de memoria WebGL)
+  // Shader 3D tubular de aerosol neón con brillo cilíndrico, overspray y shimmer sutil
   const brushMats = NEON_COLORS.map(c => new THREE.ShaderMaterial({
     uniforms: {
-      uColor: { value: new THREE.Color(c.hex) }
+      uColor: { value: new THREE.Color(c.hex) },
+      uTime: { value: 0.0 }
     },
     vertexShader: `
       varying vec2 vUv;
-      void main() {
+      void main(){
         vUv = uv;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
       }
     `,
     fragmentShader: `
       uniform vec3 uColor;
+      uniform float uTime;
       varying vec2 vUv;
-      void main() {
-        float d = abs(vUv.y - 0.5) * 2.0;
-        // Textura sutil de aerosol + núcleo luminoso que se ve bien en luz y oscuridad
-        float noise = fract(sin(dot(floor(vec2(vUv.x * 160.0, vUv.y * 28.0)), vec2(12.9898, 78.233))) * 43758.5453);
-        float mist = exp(-d * d * 3.1) * (0.86 + 0.14 * noise);
-        float core = smoothstep(0.36, 0.0, d);
-        vec3 col = mix(uColor, vec3(1.0), core * 0.58);
-        float alpha = clamp(mist * 0.92 + core * 0.45, 0.0, 1.0);
-        if (alpha < 0.03) discard;
+      float hash(vec2 p){
+        return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+      }
+      void main(){
+        // vUv.y: -1..1 transversal, vUv.x: distancia a lo largo del trazo
+        float d = clamp(abs(vUv.y), 0.0, 1.0);
+        // Perfil cilíndrico 3D para que NO parezca cinta plana!
+        float cyl = sqrt(max(0.0, 1.0 - d * d));
+        float speck = hash(floor(vec2(vUv.x * 110.0, vUv.y * 26.0)));
+        float edgeNoise = (speck - 0.5) * 0.24 * d;
+        float dd = clamp(d + edgeNoise, 0.0, 1.0);
+
+        // Capa exterior de pulverizado (overspray neón suave)
+        float aura = exp(-dd * dd * 2.5);
+        // Cuerpo principal con volumen + leve brillo especular superior
+        float body = smoothstep(0.92, 0.30, dd);
+        float sheen = pow(max(0.0, 1.0 - abs(vUv.y + 0.26) * 2.4), 2.4) * 0.42;
+        // Núcleo incandescente sutil
+        float core = smoothstep(0.32, 0.0, dd) * 0.46;
+        // Micro pulso vivo muy sobrio
+        float pulse = 0.94 + 0.06 * sin(uTime * 2.6 - vUv.x * 3.0);
+
+        vec3 shade = uColor * (0.68 + 0.52 * cyl) * pulse;
+        vec3 col = mix(shade, vec3(1.0), clamp(core + sheen, 0.0, 0.82));
+        float alpha = clamp(aura * 0.72 + body * 0.70, 0.0, 0.98);
+        if (alpha < 0.025) discard;
         gl_FragColor = vec4(col, alpha);
       }
     `,
@@ -1141,71 +1139,96 @@ import * as THREE from 'three';
     depthTest: true
   }));
 
+  // Shader de tapas redondas (spray dot) al inicio y fin de cada trazo
+  const capMats = NEON_COLORS.map(c => new THREE.ShaderMaterial({
+    uniforms: { uColor: { value: new THREE.Color(c.hex) } },
+    vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+    fragmentShader: `
+      uniform vec3 uColor; varying vec2 vUv;
+      void main(){
+        float d = length(vUv - 0.5) * 2.0;
+        if(d > 1.0) discard;
+        float cyl = sqrt(max(0.0, 1.0 - d * d));
+        float aura = exp(-d * d * 2.8);
+        float core = smoothstep(0.36, 0.0, d) * 0.55;
+        vec3 col = mix(uColor * (0.72 + 0.46 * cyl), vec3(1.0), core);
+        gl_FragColor = vec4(col, clamp(aura * 0.92, 0.0, 0.98));
+      }
+    `,
+    side: THREE.DoubleSide, transparent: true, depthWrite: false, depthTest: true
+  }));
+  const capGeo = new THREE.PlaneGeometry(1, 1);
+
   const strokes = [];
   let activeStroke = null;
   let totalVertices = 0;
+  let lastDripAt = 0;
 
-  // Vectores temporales reutilizables (evita GC churn en Snapdragon 685)
-  const tmpA = new THREE.Vector3();
-  const tmpB = new THREE.Vector3();
-  const tmpT = new THREE.Vector3();
-  const tmpSide = new THREE.Vector3();
-  const tmpView = new THREE.Vector3();
+  const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3();
+  const tmpT = new THREE.Vector3(), tmpSide = new THREE.Vector3(), tmpView = new THREE.Vector3();
+  const ORIGIN = new THREE.Vector3(0, 0, 0);
 
-  function enforceVertexBudget() {
+  function disposeStroke(st) {
+    glScene.remove(st.mesh);
+    st.mesh.geometry.dispose();
+    if (st.capStart) glScene.remove(st.capStart);
+    if (st.capEnd) glScene.remove(st.capEnd);
+    totalVertices -= st.verts;
+    if (totalVertices < 0) totalVertices = 0;
+  }
+
+  function enforceBudget() {
     while (strokes.length > MAX_STROKES || totalVertices > MAX_TOTAL_VERTICES) {
       if (strokes.length === 0) break;
       const oldest = strokes[0];
       if (oldest === activeStroke && strokes.length === 1) break;
       strokes.shift();
-      glScene.remove(oldest.mesh);
-      oldest.mesh.geometry.dispose();
-      totalVertices -= oldest.verts;
+      disposeStroke(oldest);
     }
-    if (totalVertices < 0) totalVertices = 0;
   }
 
   function rebuildStrokeMesh(stroke) {
     const pts = stroke.pts;
+    const widths = stroke.widths;
     const n = pts.length;
     if (n < 2) return;
 
-    // Interpolación suave con Catmull-Rom para eliminar saltos de 15-18 FPS
-    let sampled;
+    // Interpolación Catmull-Rom centrípeta suave
+    let sampled, sWidths;
     if (n >= 3) {
-      const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal', 0.45);
-      const segs = Math.min(Math.max((n - 1) * 3, 8), 900);
+      const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal', 0.5);
+      const segs = Math.min(Math.max((n - 1) * 4, 12), 820);
       sampled = curve.getPoints(segs);
+      sWidths = new Array(sampled.length);
+      for (let i = 0; i < sampled.length; i++) {
+        const f = (i / (sampled.length - 1)) * (n - 1);
+        const i0 = Math.floor(f), i1 = Math.min(n - 1, i0 + 1);
+        const t = f - i0;
+        sWidths[i] = widths[i0] * (1 - t) + widths[i1] * t;
+      }
     } else {
       sampled = [pts[0], pts[1]];
+      sWidths = [widths[0], widths[1]];
     }
 
     const sc = sampled.length;
-    const halfW = stroke.width * 0.5;
     const newVerts = sc * 2;
     const positions = new Float32Array(newVerts * 3);
     const uvs = new Float32Array(newVerts * 2);
     const indices = new Uint32Array((sc - 1) * 6);
 
-    const origin = new THREE.Vector3(0, 0, 0);
     let accLen = 0;
-
     for (let i = 0; i < sc; i++) {
       const p = sampled[i];
       if (i > 0) accLen += p.distanceTo(sampled[i - 1]);
 
-      if (i === 0) {
-        tmpT.subVectors(sampled[1], p);
-      } else if (i === sc - 1) {
-        tmpT.subVectors(p, sampled[i - 1]);
-      } else {
-        tmpT.subVectors(sampled[i + 1], sampled[i - 1]);
-      }
+      if (i === 0) tmpT.subVectors(sampled[1], p);
+      else if (i === sc - 1) tmpT.subVectors(p, sampled[i - 1]);
+      else tmpT.subVectors(sampled[i + 1], sampled[i - 1]);
       if (tmpT.lengthSq() < 1e-6) tmpT.set(1, 0, 0);
       else tmpT.normalize();
 
-      // Orientar la cinta hacia el usuario (origen 3DoF)
-      tmpView.subVectors(origin, p);
+      tmpView.subVectors(ORIGIN, p);
       if (tmpView.lengthSq() < 1e-6) tmpView.set(0, 0, 1);
       else tmpView.normalize();
 
@@ -1213,39 +1236,29 @@ import * as THREE from 'three';
       if (tmpSide.lengthSq() < 1e-6) tmpSide.set(0, 1, 0);
       else tmpSide.normalize();
 
-      // Suavizado leve de puntas (taper)
-      let taper = 1.0;
-      if (i === 0 || i === sc - 1) taper = 0.55;
-      else if (i === 1 || i === sc - 2) taper = 0.85;
-      const w = halfW * taper;
-
-      tmpA.copy(p).addScaledVector(tmpSide, w);
-      tmpB.copy(p).addScaledVector(tmpSide, -w);
+      const hw = sWidths[i] * 0.5;
+      tmpA.copy(p).addScaledVector(tmpSide, hw);
+      tmpB.copy(p).addScaledVector(tmpSide, -hw);
 
       const vi = i * 6;
       positions[vi]     = tmpA.x; positions[vi + 1] = tmpA.y; positions[vi + 2] = tmpA.z;
       positions[vi + 3] = tmpB.x; positions[vi + 4] = tmpB.y; positions[vi + 5] = tmpB.z;
 
+      // vUv.y en rango [-1, +1] para el perfil cilíndrico 3D del shader
       const ui = i * 4;
-      const u = accLen * 0.015;
-      uvs[ui]     = u; uvs[ui + 1] = 0;
-      uvs[ui + 2] = u; uvs[ui + 3] = 1;
+      const u = accLen * 0.012;
+      uvs[ui]     = u; uvs[ui + 1] = -1.0;
+      uvs[ui + 2] = u; uvs[ui + 3] =  1.0;
 
       if (i < sc - 1) {
-        const ii = i * 6;
-        const a = i * 2;
-        indices[ii]     = a;
-        indices[ii + 1] = a + 1;
-        indices[ii + 2] = a + 2;
-        indices[ii + 3] = a + 2;
-        indices[ii + 4] = a + 1;
-        indices[ii + 5] = a + 3;
+        const ii = i * 6, a = i * 2;
+        indices[ii] = a; indices[ii + 1] = a + 1; indices[ii + 2] = a + 2;
+        indices[ii + 3] = a + 2; indices[ii + 4] = a + 1; indices[ii + 5] = a + 3;
       }
     }
 
     const oldGeo = stroke.mesh.geometry;
     totalVertices -= stroke.verts;
-
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
@@ -1256,57 +1269,121 @@ import * as THREE from 'three';
     stroke.verts = newVerts;
     totalVertices += newVerts;
     oldGeo.dispose();
+
+    // Tapas redondas de aerosol en los extremos
+    if (stroke.capStart) {
+      stroke.capStart.position.copy(sampled[0]);
+      stroke.capStart.scale.setScalar(sWidths[0] * 1.04);
+      stroke.capStart.lookAt(ORIGIN);
+    }
+    if (stroke.capEnd) {
+      stroke.capEnd.position.copy(sampled[sc - 1]);
+      stroke.capEnd.scale.setScalar(sWidths[sc - 1] * 1.04);
+      stroke.capEnd.lookAt(ORIGIN);
+    }
+  }
+
+  function makeCapMesh(cIdx) {
+    const m = new THREE.Mesh(capGeo, capMats[cIdx]);
+    m.renderOrder = 6;
+    glScene.add(m);
+    return m;
+  }
+
+  function spawnDrip(pt, baseW, cIdx) {
+    const len = baseW * (1.2 + Math.random() * 2.4);
+    const w0 = baseW * (0.20 + Math.random() * 0.14);
+    const mesh = new THREE.Mesh(new THREE.BufferGeometry(), brushMats[cIdx]);
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 4;
+    glScene.add(mesh);
+
+    const end = pt.clone().add(new THREE.Vector3((Math.random() - 0.5) * 6, -len, 0));
+    const mid = pt.clone().lerp(end, 0.5);
+    const st = {
+      colorIdx: cIdx,
+      pts: [pt.clone(), mid, end],
+      widths: [w0, w0 * 0.78, w0 * 1.12],
+      mesh,
+      capStart: null,
+      capEnd: makeCapMesh(cIdx),
+      verts: 0,
+      dirty: false
+    };
+    strokes.push(st);
+    rebuildStrokeMesh(st);
+    enforceBudget();
   }
 
   function startStroke(worldPt) {
-    const mat = brushMats[colorIdx];
-    const width = BRUSHES[brushIdx].width;
-    const mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat);
+    const baseW = BRUSHES[brushIdx].width;
+    const mesh = new THREE.Mesh(new THREE.BufferGeometry(), brushMats[colorIdx]);
     mesh.frustumCulled = false;
     mesh.renderOrder = 5;
     glScene.add(mesh);
 
-    const stroke = {
+    const st = {
       colorIdx,
-      width,
+      baseW,
       pts: [worldPt.clone()],
+      widths: [baseW],
+      lastTime: performance.now(),
       mesh,
+      capStart: makeCapMesh(colorIdx),
+      capEnd: makeCapMesh(colorIdx),
       verts: 0,
       dirty: false
     };
-    strokes.push(stroke);
-    activeStroke = stroke;
-    enforceVertexBudget();
+    strokes.push(st);
+    activeStroke = st;
+    enforceBudget();
   }
 
   function appendStrokePoint(worldPt) {
     if (!activeStroke) return;
     const pts = activeStroke.pts;
     const last = pts[pts.length - 1];
-    if (last.distanceToSquared(worldPt) < 64) return; // >= 8 unidades de distancia mínima
+    const dist = last.distanceTo(worldPt);
+    if (dist < 7) return;
 
-    // Interpolación intermedia si hubo movimiento rápido entre frames
-    if (last.distanceTo(worldPt) > 90 && pts.length < MAX_POINTS_PER_STROKE - 1) {
+    const now = performance.now();
+    const dt = Math.max(0.016, (now - activeStroke.lastTime) / 1000);
+    activeStroke.lastTime = now;
+    const speed = dist / dt; // unidades mundo / s
+
+    // Grosor dinámico real de aerosol: lento = grueso cargado, rápido = fino estilizado!
+    const factor = THREE.MathUtils.clamp(1.26 - (speed / 1600) * 0.62, 0.58, 1.32);
+    const prevW = activeStroke.widths[activeStroke.widths.length - 1];
+    const smoothW = prevW * 0.55 + (activeStroke.baseW * factor) * 0.45;
+
+    if (dist > 85 && pts.length < MAX_POINTS_PER_STROKE - 1) {
       pts.push(last.clone().lerp(worldPt, 0.5));
+      activeStroke.widths.push((prevW + smoothW) * 0.5);
     }
     pts.push(worldPt.clone());
+    activeStroke.widths.push(smoothW);
     activeStroke.dirty = true;
+
+    // Gota sutil realista en Fat Cap o movimiento lento
+    if (brushIdx >= 1 && speed < 210 && now - lastDripAt > 950 && Math.random() < (brushIdx === 2 ? 0.42 : 0.16)) {
+      lastDripAt = now;
+      spawnDrip(worldPt, smoothW, activeStroke.colorIdx);
+    }
 
     if (pts.length >= MAX_POINTS_PER_STROKE) {
       rebuildStrokeMesh(activeStroke);
       activeStroke.dirty = false;
       startStroke(worldPt);
     }
-    enforceVertexBudget();
+    enforceBudget();
   }
 
   function finishStroke() {
     if (!activeStroke) return;
     if (activeStroke.pts.length < 2) {
-      // Punto corto -> generar pequeña mancha de aerosol
-      const p = activeStroke.pts[0].clone();
-      const offset = new THREE.Vector3(12, 0, 0).applyQuaternion(centerCam.quaternion);
-      activeStroke.pts.push(p.add(offset));
+      const p = activeStroke.pts[0].clone().add(new THREE.Vector3(8, 0, 0).applyQuaternion(centerCam.quaternion));
+      activeStroke.pts.push(p);
+      activeStroke.widths.push(activeStroke.baseW);
     }
     rebuildStrokeMesh(activeStroke);
     activeStroke.dirty = false;
@@ -1314,37 +1391,21 @@ import * as THREE from 'three';
   }
 
   function undoStroke() {
-    if (activeStroke) {
-      glScene.remove(activeStroke.mesh);
-      activeStroke.mesh.geometry.dispose();
-      totalVertices -= activeStroke.verts;
-      strokes.pop();
-      activeStroke = null;
-      toast('Trazo deshecho');
-      return;
-    }
     const last = strokes.pop();
     if (!last) return toast('No hay trazos para deshacer');
-    glScene.remove(last.mesh);
-    last.mesh.geometry.dispose();
-    totalVertices -= last.verts;
-    if (totalVertices < 0) totalVertices = 0;
+    if (last === activeStroke) activeStroke = null;
+    disposeStroke(last);
     toast('Trazo deshecho');
   }
 
   function clearAllStrokes() {
     activeStroke = null;
-    for (const s of strokes) {
-      glScene.remove(s.mesh);
-      s.mesh.geometry.dispose();
-    }
-    strokes.length = 0;
-    totalVertices = 0;
+    while (strokes.length) disposeStroke(strokes.pop());
     toast('Lienzo 3D limpio');
   }
 
   /* =========================================================================
-   * 7. PANTALLA CAST PC/PS5 EN WEBGL (VideoTexture Stereo real, 0 latencia)
+   * 6. CAST PC/PS5 WEBGL (VideoTexture Estéreo)
    * ========================================================================= */
   const castTex = new THREE.VideoTexture(castV);
   castTex.colorSpace = THREE.SRGBColorSpace;
@@ -1352,18 +1413,6 @@ import * as THREE from 'three';
   castTex.magFilter = THREE.LinearFilter;
   castTex.generateMipmaps = false;
 
-  const castGroup = new THREE.Group();
-  const castW = 1480, castH = 832;
-  const castBorder = new THREE.Mesh(
-    new THREE.PlaneGeometry(castW + 26, castH + 26),
-    new THREE.MeshBasicMaterial({ color: 0x0a1322, transparent: true, opacity: 0.85, side: THREE.DoubleSide })
-  );
-  castBorder.position.z = -4;
-  const castScreen = new THREE.Mesh(
-    new THREE.PlaneGeometry(castW, castH),
-    new THREE.MeshBasicMaterial({ map: castTex, color: 0xffffff, side: THREE.DoubleSide })
-  );
-  // Placeholder visual mientras no hay stream conectado
   const phCanvas = document.createElement('canvas');
   phCanvas.width = 640; phCanvas.height = 360;
   const phX = phCanvas.getContext('2d');
@@ -1375,61 +1424,44 @@ import * as THREE from 'three';
   phX.fillText('Abrí cast.html e ingresá el código de 4 dígitos', 320, 206);
   const phTex = new THREE.CanvasTexture(phCanvas);
   phTex.colorSpace = THREE.SRGBColorSpace;
-  castScreen.material.map = phTex;
 
+  const castGroup = new THREE.Group();
+  const castBorder = new THREE.Mesh(
+    new THREE.PlaneGeometry(1546, 898),
+    new THREE.MeshBasicMaterial({ color: 0x0a1322, transparent: true, opacity: 0.88, side: THREE.DoubleSide })
+  );
+  castBorder.position.z = -5;
+  const castScreen = new THREE.Mesh(
+    new THREE.PlaneGeometry(1520, 855),
+    new THREE.MeshBasicMaterial({ map: phTex, side: THREE.DoubleSide })
+  );
   castGroup.add(castBorder, castScreen);
   castGroup.visible = false;
   glScene.add(castGroup);
 
-  let castPeer = null;
-  let castConnected = false;
+  let castPeer = null, castConnected = false;
   const castPeerHost = (() => {
     const h = new URLSearchParams(location.search).get('ph');
     if (!h) return {};
     const [host, port] = h.split(':');
     return { host, port: +port, path: '/', secure: false };
   })();
-
-  function setCastStatus(t) {
-    const el = $('castModalSt');
-    if (el) el.textContent = t;
-    toast(t, 2600);
-  }
+  function setCastStatus(t) { const el = $('castModalSt'); if (el) el.textContent = t; toast(t, 2400); }
 
   async function connectCast(code) {
     code = (code || '').trim();
-    if (!/^\d{4}$/.test(code)) {
-      setCastStatus('Ingresá un código válido de 4 dígitos.');
-      return;
-    }
-    cfg.castCode = code;
-    saveCfg();
-    castVisible = true;
-    placePanelsRelative();
-    syncMenuState();
+    if (!/^\d{4}$/.test(code)) return setCastStatus('Ingresá un código válido de 4 dígitos.');
+    cfg.castCode = code; saveCfg();
+    castVisible = true; placePanelsRelative(); syncMenuState();
     setCastStatus('Conectando a Cast ' + code + '…');
-    try {
-      await loadScriptOnce(PEERJS_CDN);
-    } catch {
-      setCastStatus('No se pudo cargar PeerJS. Revisá tu conexión.');
-      return;
-    }
-    if (typeof window.Peer !== 'function') {
-      setCastStatus('Librería PeerJS no disponible.');
-      return;
-    }
+    try { await loadScriptOnce(PEERJS_CDN); } catch { return setCastStatus('No se pudo cargar PeerJS.'); }
+    if (typeof window.Peer !== 'function') return setCastStatus('PeerJS no disponible.');
     try { if (castPeer) castPeer.destroy(); } catch {}
-    castPeer = new window.Peer({
-      ...castPeerHost,
-      config: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] }
-    });
+    castPeer = new window.Peer({ ...castPeerHost, config: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] } });
     castPeer.on('open', id => {
       const c = castPeer.connect('skvision-cast-' + code, { reliable: true });
-      c.on('open', () => {
-        c.send({ hello: id });
-        setCastStatus('Conectado al host. Esperando video…');
-      });
-      c.on('error', () => setCastStatus('Error en canal de datos Cast.'));
+      c.on('open', () => { c.send({ hello: id }); setCastStatus('Conectado. Esperando video…'); });
+      c.on('error', () => setCastStatus('Error canal Cast.'));
     });
     castPeer.on('call', call => {
       call.answer();
@@ -1437,123 +1469,78 @@ import * as THREE from 'three';
         try {
           const pc = call.peerConnection;
           if (pc) {
-            const lowLag = () => {
+            const ll = () => {
               for (const r of pc.getReceivers()) {
                 if ('jitterBufferTarget' in r) r.jitterBufferTarget = 0;
                 if ('playoutDelayHint' in r) r.playoutDelayHint = 0;
               }
             };
-            lowLag();
-            setTimeout(lowLag, 2000);
+            ll(); setTimeout(ll, 2000);
           }
         } catch {}
-        castV.srcObject = st;
-        castV.play().catch(() => {});
-        castScreen.material.map = castTex;
-        castScreen.material.needsUpdate = true;
-        castConnected = true;
-        castVisible = true;
-        setCastStatus('Cast en vivo · Tocá Audio para sonido');
-        syncMenuState();
+        castV.srcObject = st; castV.play().catch(() => {});
+        castScreen.material.map = castTex; castScreen.material.needsUpdate = true;
+        castConnected = true; castVisible = true; syncMenuState();
+        setCastStatus('Cast en vivo');
       });
       call.on('close', () => {
         castConnected = false;
-        castScreen.material.map = phTex;
-        castScreen.material.needsUpdate = true;
+        castScreen.material.map = phTex; castScreen.material.needsUpdate = true;
         setCastStatus('Transmisión finalizada.');
       });
     });
-    castPeer.on('error', e => {
-      const msg = e && e.type === 'peer-unavailable'
-        ? 'No se encontró ese código. Verificá cast.html.'
-        : 'Problema de conexión Cast: ' + (e && e.type ? e.type : 'desconocido');
-      setCastStatus(msg);
-    });
+    castPeer.on('error', e => setCastStatus(e && e.type === 'peer-unavailable' ? 'Código no encontrado en cast.html.' : 'Error Cast: ' + (e && e.type || 'red')));
   }
-
   function enableCastAudio() {
     if (!castV.srcObject) return toast('Conectá una transmisión Cast primero');
-    castV.muted = false;
-    castV.volume = 1;
-    castV.play().catch(() => {});
+    castV.muted = false; castV.volume = 1; castV.play().catch(() => {});
     toast('Audio Cast activado');
   }
 
   /* =========================================================================
-   * 8. VENTANAS FLOTANTES 3D (YouTube SBS + Web/Chat SBS)
+   * 7. VENTANAS FLOTANTES 3D (YouTube & Web/Chat con PROFUNDIDAD ESTÉREO REAL)
    * ========================================================================= */
   const ytAnchor = new THREE.Vector3(0, 120, -PANEL_YT_DIST);
-  const webAnchor = new THREE.Vector3(-820, 40, -PANEL_WEB_DIST);
-  const castAnchor = new THREE.Vector3(0, 60, -PANEL_CAST_DIST);
+  const webAnchor = new THREE.Vector3(-680, 40, -PANEL_WEB_DIST);
+  const castAnchor = new THREE.Vector3(0, 30, -PANEL_CAST_DIST);
 
-  let ytId = '';
-  let ytState = -1;
-  let ytTime = 0;
-  let ytMuted = true;
-  let lastYtSync = 0;
-
+  let ytId = '', ytState = -1, ytMuted = true, lastYtSync = 0;
   function ytCmd(frame, func, args = []) {
-    try {
-      if (frame && frame.contentWindow) {
-        frame.contentWindow.postMessage(JSON.stringify({ event: 'command', func, args }), '*');
-      }
-    } catch {}
+    try { frame && frame.contentWindow && frame.contentWindow.postMessage(JSON.stringify({ event: 'command', func, args }), '*'); } catch {}
   }
-
   function loadYouTube(id, force = false) {
     if (!id) return;
     if (id === ytId && !force && ytFrameL.src) return;
-    ytId = id;
-    ytState = -1;
-    ytTime = 0;
-    ytMuted = true;
-    const origin = location.origin && location.origin !== 'null'
-      ? '&origin=' + encodeURIComponent(location.origin) : '';
-    const srcL = `https://www.youtube.com/embed/${id}?enablejsapi=1&playsinline=1&rel=0&modestbranding=1&mute=1${origin}`;
-    const srcR = `https://www.youtube.com/embed/${id}?enablejsapi=1&playsinline=1&rel=0&modestbranding=1&mute=1&controls=0${origin}`;
-
+    ytId = id; ytState = -1; ytMuted = true;
+    const origin = location.origin && location.origin !== 'null' ? '&origin=' + encodeURIComponent(location.origin) : '';
     ytFrameL.onload = () => {
-      try {
-        ytFrameL.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }), '*');
-      } catch {}
+      try { ytFrameL.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }), '*'); } catch {}
     };
-    ytFrameL.src = srcL;
-    if (sbsMode) {
-      ytFrameR.src = srcR;
-    } else {
-      ytFrameR.removeAttribute('src');
-    }
+    ytFrameL.src = `https://www.youtube.com/embed/${id}?enablejsapi=1&playsinline=1&rel=0&modestbranding=1&mute=1${origin}`;
+    if (sbsMode) ytFrameR.src = `https://www.youtube.com/embed/${id}?enablejsapi=1&playsinline=1&rel=0&modestbranding=1&mute=1&controls=0${origin}`;
+    else ytFrameR.removeAttribute('src');
     applyYtOpacity();
   }
-
   function applyYtOpacity() {
     const op = THREE.MathUtils.clamp(cfg.ytOpacity / 100, 0.25, 1.0);
-    ytWinL.style.opacity = String(op);
-    ytWinR.style.opacity = String(op);
-    webWinL.style.opacity = String(Math.max(0.55, op));
-    webWinR.style.opacity = String(Math.max(0.55, op));
+    ytWinL.style.opacity = String(op); ytWinR.style.opacity = String(op);
+    webWinL.style.opacity = String(Math.max(0.55, op)); webWinR.style.opacity = String(Math.max(0.55, op));
   }
-
   window.addEventListener('message', e => {
     if (!/youtube\.com|youtube-nocookie\.com/i.test(e.origin || '')) return;
-    let d;
-    try { d = typeof e.data === 'string' ? JSON.parse(e.data) : e.data; } catch { return; }
-    const info = d && d.info;
-    if (!info || typeof info !== 'object') return;
+    let d; try { d = typeof e.data === 'string' ? JSON.parse(e.data) : e.data; } catch { return; }
+    const info = d && d.info; if (!info || typeof info !== 'object') return;
     if ('playerState' in info) {
-      const prevState = ytState;
-      ytState = info.playerState;
-      if (sbsMode && ytState !== prevState) {
+      const prev = ytState; ytState = info.playerState;
+      if (sbsMode && ytState !== prev) {
         if (ytState === 1) ytCmd(ytFrameR, 'playVideo');
         else if (ytState === 2) ytCmd(ytFrameR, 'pauseVideo');
       }
     }
     if ('currentTime' in info && typeof info.currentTime === 'number') {
-      ytTime = info.currentTime;
       const now = performance.now();
       if (sbsMode && ytState === 1 && now - lastYtSync > 4000) {
-        lastYtSync = now;
-        ytCmd(ytFrameR, 'seekTo', [ytTime, true]);
+        lastYtSync = now; ytCmd(ytFrameR, 'seekTo', [info.currentTime, true]);
       }
     }
     if ('muted' in info) ytMuted = !!info.muted;
@@ -1563,8 +1550,7 @@ import * as THREE from 'three';
     const url = normalizeWebUrl(urlStr || DEFAULT_WEB);
     if (!url) return;
     webFrameL.src = url;
-    if (sbsMode) webFrameR.src = url;
-    else webFrameR.removeAttribute('src');
+    if (sbsMode) webFrameR.src = url; else webFrameR.removeAttribute('src');
   }
 
   function setPanelVisibility() {
@@ -1573,71 +1559,58 @@ import * as THREE from 'three';
     webWinL.classList.toggle('is-hidden', !webVisible);
     webWinR.classList.toggle('is-hidden', !webVisible || !sbsMode);
     castGroup.visible = castVisible;
-    if (!ytVisible) {
-      ytCmd(ytFrameL, 'pauseVideo');
-      ytCmd(ytFrameR, 'pauseVideo');
-    }
+    if (!ytVisible) { ytCmd(ytFrameL, 'pauseVideo'); ytCmd(ytFrameR, 'pauseVideo'); }
   }
 
   function placePanelsRelative() {
     const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(centerCam.quaternion);
-    const flat = fwd.clone();
-    flat.y = 0;
-    if (flat.lengthSq() < 1e-4) flat.set(0, 0, -1);
-    else flat.normalize();
+    const flat = fwd.clone(); flat.y = 0;
+    if (flat.lengthSq() < 1e-4) flat.set(0, 0, -1); else flat.normalize();
 
     const bothDom = ytVisible && webVisible;
     const ytDir = flat.clone().applyAxisAngle(UP, bothDom ? 0.24 : 0).multiplyScalar(PANEL_YT_DIST);
-    ytDir.y = bothDom ? 120 : (sbsMode ? 120 : -20);
+    ytDir.y = bothDom ? 110 : (sbsMode ? 110 : -20);
     ytAnchor.copy(ytDir);
 
     const webDir = flat.clone().applyAxisAngle(UP, bothDom ? -0.26 : 0).multiplyScalar(PANEL_WEB_DIST);
-    webDir.y = bothDom ? 40 : 110;
+    webDir.y = bothDom ? 20 : 80;
     webAnchor.copy(webDir);
 
     const castDir = flat.clone().multiplyScalar(PANEL_CAST_DIST);
-    castDir.y = 30;
+    castDir.y = 20;
     castAnchor.copy(castDir);
-
     castGroup.position.copy(castAnchor);
     castGroup.lookAt(0, 0, 0);
   }
 
   /* =========================================================================
-   * 9. GIROSCOPIO 3DoF (Suavizado + Recentrador)
+   * 8. GIROSCOPIO 3DoF (SIN conflicto entre absolute y normal!)
    * ========================================================================= */
-  let ori = null;
-  let yawOffset = 0;
-  let needsYawZero = true;
-  const qTarget = new THREE.Quaternion();
-  const qEuler = new THREE.Euler();
+  let ori = null, absActive = false, yawOffset = 0, needsYawZero = true;
+  const qTarget = new THREE.Quaternion(), qEuler = new THREE.Euler();
   const qDevFix = new THREE.Quaternion(-Math.SQRT1_2, 0, 0, Math.SQRT1_2);
-  const qScreen = new THREE.Quaternion();
-  const qYaw = new THREE.Quaternion();
+  const qScreen = new THREE.Quaternion(), qYaw = new THREE.Quaternion();
   const Z_AXIS = new THREE.Vector3(0, 0, 1);
 
-  function onDeviceOrientation(e) {
+  window.addEventListener('deviceorientationabsolute', e => {
+    if (e.alpha == null && e.beta == null && e.gamma == null) return;
+    absActive = true;
+    ori = { alpha: e.alpha || 0, beta: e.beta || 0, gamma: e.gamma || 0 };
+    motionOK = true;
+  }, { passive: true });
+  window.addEventListener('deviceorientation', e => {
+    if (absActive) return;
     if (e.alpha == null && e.beta == null && e.gamma == null) return;
     ori = { alpha: e.alpha || 0, beta: e.beta || 0, gamma: e.gamma || 0 };
     motionOK = true;
-  }
-  if ('ondeviceorientationabsolute' in window) {
-    window.addEventListener('deviceorientationabsolute', onDeviceOrientation, { passive: true });
-  }
-  window.addEventListener('deviceorientation', onDeviceOrientation, { passive: true });
+  }, { passive: true });
 
   function updateGyroCamera() {
-    if (!ori) {
-      centerCam.quaternion.identity();
-      centerCam.updateMatrixWorld();
-      return;
-    }
+    if (!ori) { centerCam.quaternion.identity(); centerCam.updateMatrixWorld(); return; }
     const deg = Math.PI / 180;
     const screenAngle = ((screen.orientation && screen.orientation.angle) || window.orientation || 0) * deg;
     qEuler.set(ori.beta * deg, ori.alpha * deg, -ori.gamma * deg, 'YXZ');
-    qTarget.setFromEuler(qEuler);
-    qTarget.multiply(qDevFix);
-    qTarget.multiply(qScreen.setFromAxisAngle(Z_AXIS, -screenAngle));
+    qTarget.setFromEuler(qEuler).multiply(qDevFix).multiply(qScreen.setFromAxisAngle(Z_AXIS, -screenAngle));
 
     if (needsYawZero) {
       const f = new THREE.Vector3(0, 0, -1).applyQuaternion(qTarget);
@@ -1647,89 +1620,55 @@ import * as THREE from 'three';
     qYaw.setFromAxisAngle(UP, yawOffset);
     qTarget.premultiply(qYaw);
 
-    if (centerCam.quaternion.angleTo(qTarget) > 0.002) {
-      centerCam.quaternion.slerp(qTarget, 0.38);
-    }
+    const ang = centerCam.quaternion.angleTo(qTarget);
+    if (ang > 0.0018) centerCam.quaternion.slerp(qTarget, ang > 0.15 ? 0.58 : 0.42);
     centerCam.updateMatrixWorld();
   }
-
   function recenterView() {
-    needsYawZero = true;
-    updateGyroCamera();
-    placePanelsRelative();
-    toast('Vista centrada');
+    needsYawZero = true; updateGyroCamera(); placePanelsRelative(); toast('Vista centrada');
   }
 
   /* =========================================================================
-   * 10. CALIBRACIÓN ÓPTICA SBS & RESIZE
+   * 9. ÓPTICA SBS & RESIZE
    * ========================================================================= */
   function applyOptics() {
-    W = innerWidth;
-    H = innerHeight;
+    W = innerWidth; H = innerHeight;
     eyeW = sbsMode ? Math.floor(W / 2) : W;
     eyeH = H;
-
     renderer.setSize(W, H, false);
     eyesEl.classList.toggle('sbs', sbsMode);
     eyesEl.classList.toggle('mono', !sbsMode);
 
     const ipdShiftPx = sbsMode ? (cfg.ipd / 100) * eyeW : 0;
     const lensScale = sbsMode ? THREE.MathUtils.clamp(cfg.scale / 100, 0.6, 1.15) : 1.0;
-
     innerL.style.transform = sbsMode ? `translate3d(${ipdShiftPx.toFixed(1)}px,0,0) scale(${lensScale})` : 'none';
     innerR.style.transform = sbsMode ? `translate3d(${(-ipdShiftPx).toFixed(1)}px,0,0) scale(${lensScale})` : 'none';
 
-    const aspect = eyeW / Math.max(1, eyeH);
-    centerCam.aspect = aspect;
-    centerCam.fov = WORLD_FOV;
-    centerCam.updateProjectionMatrix();
-    stereoCamL.aspect = aspect;
-    stereoCamL.fov = WORLD_FOV;
-    stereoCamL.updateProjectionMatrix();
-    stereoCamR.aspect = aspect;
-    stereoCamR.fov = WORLD_FOV;
-    stereoCamR.updateProjectionMatrix();
+    const asp = eyeW / Math.max(1, eyeH);
+    for (const c of [centerCam, stereoCamL, stereoCamR]) {
+      c.aspect = asp; c.fov = WORLD_FOV; c.updateProjectionMatrix();
+    }
 
-    // Actualizar tamaño de ventanas flotantes acorde al viewport por ojo
-    const ytW = Math.round(Math.min(eyeW * (sbsMode ? 0.62 : 0.68), sbsMode ? 420 : 520));
+    const ytW = Math.round(Math.min(eyeW * (sbsMode ? 0.64 : 0.68), sbsMode ? 430 : 520));
     const webW = Math.round(Math.min(eyeW * (sbsMode ? 0.58 : 0.62), sbsMode ? 400 : 480));
-    ytWinL.style.width = ytW + 'px';
-    ytWinR.style.width = ytW + 'px';
-    webWinL.style.width = webW + 'px';
-    webWinR.style.width = webW + 'px';
+    ytWinL.style.width = ytW + 'px'; ytWinR.style.width = ytW + 'px';
+    webWinL.style.width = webW + 'px'; webWinR.style.width = webW + 'px';
 
-    // Tamaño viewBox del SVG de manos (siempre en coordenadas lógicas del ojo)
-    handSvgL.setAttribute('viewBox', `0 0 ${eyeW} ${eyeH}`);
-    handSvgR.setAttribute('viewBox', `0 0 ${eyeW} ${eyeH}`);
-
-    // Visibilidad contador FPS
-    fpsL.hidden = !cfg.showFps;
-    fpsR.hidden = !cfg.showFps;
-
-    // Actualizar escala cover de la textura de cámara en WebGL
+    fpsL.hidden = !cfg.showFps; fpsR.hidden = !cfg.showFps;
     updateBgVideoScale();
   }
 
   function updateBgVideoScale() {
-    const vw = cam.videoWidth || 1280;
-    const vh = cam.videoHeight || 720;
-    const videoAsp = vw / vh;
-    const eyeAsp = eyeW / Math.max(1, eyeH);
-    if (eyeAsp > videoAsp) {
-      bgMat.uniforms.uScale.value.set(1.0, videoAsp / eyeAsp);
-    } else {
-      bgMat.uniforms.uScale.value.set(eyeAsp / videoAsp, 1.0);
-    }
+    const vw = cam.videoWidth || 960, vh = cam.videoHeight || 540;
+    const vAsp = vw / vh, eAsp = eyeW / Math.max(1, eyeH);
+    if (eAsp > vAsp) bgMat.uniforms.uScale.value.set(1.0, vAsp / eAsp);
+    else bgMat.uniforms.uScale.value.set(eAsp / vAsp, 1.0);
     bgMat.uniforms.uHasTex.value = (!cfg.spaceMode && cam.readyState >= 2) ? 1.0 : 0.0;
   }
-
-  window.addEventListener('resize', () => {
-    applyOptics();
-    if (menuOpen) refreshMenuRects();
-  });
+  window.addEventListener('resize', applyOptics);
 
   /* =========================================================================
-   * 11. MENÚ ESPACIAL POR GESTO (Sincronizado en ambos ojos)
+   * 10. MENÚ ESPACIAL (SOLO POR CLIC / TOQUE MANUAL)
    * ========================================================================= */
   function buildMenuHTML() {
     const swatches = NEON_COLORS.map((c, i) =>
@@ -1741,7 +1680,6 @@ import * as THREE from 'three';
     const ops = [35, 60, 85, 100].map(v =>
       `<button type="button" class="sm-btn mini" data-act="setYtOp" data-v="${v}">${v}%</button>`
     ).join('');
-
     return `
       <div class="sm-top">
         <span class="sm-title">SK·Vision Menú</span>
@@ -1749,7 +1687,7 @@ import * as THREE from 'three';
       </div>
       <div class="sm-label">Color neón</div>
       <div class="sm-colors">${swatches}</div>
-      <div class="sm-label">Grosor aerosol</div>
+      <div class="sm-label">Grosor aerosol (dinámico por velocidad)</div>
       <div class="sm-grid3">${brushes}</div>
       <div class="sm-grid2">
         <button type="button" class="sm-btn" data-act="undo">↶ Deshacer</button>
@@ -1765,204 +1703,110 @@ import * as THREE from 'three';
       <div class="sm-grid4">${ops}</div>
       <div class="sm-grid4">
         <button type="button" class="sm-btn mini" data-act="recenter">◎ Centrar</button>
+        <button type="button" class="sm-btn mini" data-act="toggleGrid">▦ Grilla</button>
         <button type="button" class="sm-btn mini" data-act="toggleSpace">✦ Fondo</button>
-        <button type="button" class="sm-btn mini" data-act="toggleFps">FPS</button>
         <button type="button" class="sm-btn mini" data-act="exitToCal">⚙ Config</button>
       </div>
     `;
   }
-  const menuHtml = buildMenuHTML();
-  menuL.innerHTML = menuHtml;
-  menuR.innerHTML = menuHtml;
+  const mHtml = buildMenuHTML();
+  menuL.innerHTML = mHtml; menuR.innerHTML = mHtml;
 
   function syncMenuState() {
     for (const root of [menuL, menuR]) {
-      root.querySelectorAll('[data-act="setColor"]').forEach(el => {
-        el.classList.toggle('sel', +el.dataset.i === colorIdx);
-      });
-      root.querySelectorAll('[data-act="setBrush"]').forEach(el => {
-        el.classList.toggle('sel', +el.dataset.i === brushIdx);
-      });
+      root.querySelectorAll('[data-act="setColor"]').forEach(el => el.classList.toggle('sel', +el.dataset.i === colorIdx));
+      root.querySelectorAll('[data-act="setBrush"]').forEach(el => el.classList.toggle('sel', +el.dataset.i === brushIdx));
       root.querySelectorAll('[data-act="toggleYt"]').forEach(el => el.classList.toggle('sel', ytVisible));
       root.querySelectorAll('[data-act="toggleCast"]').forEach(el => el.classList.toggle('sel', castVisible));
       root.querySelectorAll('[data-act="toggleWeb"]').forEach(el => el.classList.toggle('sel', webVisible));
+      root.querySelectorAll('[data-act="toggleGrid"]').forEach(el => el.classList.toggle('sel', !!cfg.showGrid));
       root.querySelectorAll('[data-act="toggleSpace"]').forEach(el => el.classList.toggle('sel', !!cfg.spaceMode));
-      root.querySelectorAll('[data-act="toggleFps"]').forEach(el => el.classList.toggle('sel', !!cfg.showFps));
-      root.querySelectorAll('[data-act="setYtOp"]').forEach(el => {
-        el.classList.toggle('sel', Math.abs(+el.dataset.v - cfg.ytOpacity) < 12);
-      });
+      root.querySelectorAll('[data-act="setYtOp"]').forEach(el => el.classList.toggle('sel', Math.abs(+el.dataset.v - cfg.ytOpacity) < 12));
     }
     const c = new THREE.Color(NEON_COLORS[colorIdx].hex);
-    retRingMat.color.copy(c);
-    retHaloMat.color.copy(c);
+    retRingMat.color.copy(c); retHaloMat.color.copy(c);
+    floorGrid.visible = !!cfg.showGrid;
+    starField.visible = !!cfg.spaceMode;
     setPanelVisibility();
-  }
-
-  let menuBtnsL = [];
-  function refreshMenuRects() {
-    const innerRect = innerL.getBoundingClientRect();
-    if (!innerRect.width || !innerRect.height) return;
-    menuBtnsL = [...menuL.querySelectorAll('[data-act]')].map((el, idx) => {
-      const r = el.getBoundingClientRect();
-      return {
-        idx,
-        elL: el,
-        elR: menuR.querySelectorAll('[data-act]')[idx] || null,
-        act: el.dataset.act,
-        ds: el.dataset,
-        x0: (r.left - innerRect.left) / innerRect.width,
-        x1: (r.right - innerRect.left) / innerRect.width,
-        y0: (r.top - innerRect.top) / innerRect.height,
-        y1: (r.bottom - innerRect.top) / innerRect.height
-      };
-    });
   }
 
   function setMenuOpen(open) {
     menuOpen = !!open;
     menuL.classList.toggle('open', menuOpen);
     menuR.classList.toggle('open', menuOpen);
-    clearHoverBtn();
-    if (menuOpen) {
-      if (activeStroke) finishStroke();
-      requestAnimationFrame(() => refreshMenuRects());
-    }
-  }
-
-  let hoverBtn = null;
-  function clearHoverBtn() {
-    if (hoverBtn) {
-      hoverBtn.elL.classList.remove('hot');
-      if (hoverBtn.elR) hoverBtn.elR.classList.remove('hot');
-      hoverBtn = null;
-    }
+    menuFabL.classList.toggle('open', menuOpen);
+    menuFabR.classList.toggle('open', menuOpen);
+    menuFabL.textContent = menuOpen ? '✕ Cerrar' : '▾ Menú';
+    menuFabR.textContent = menuOpen ? '✕ Cerrar' : '▾ Menú';
+    if (menuOpen && activeStroke) finishStroke();
   }
 
   function executeAction(act, ds = {}) {
     switch (act) {
       case 'setColor':
         colorIdx = clampInt(ds.i, 0, NEON_COLORS.length - 1);
-        cfg.colorIdx = colorIdx;
-        saveCfg();
-        syncMenuState();
-        toast('Color: ' + NEON_COLORS[colorIdx].name);
-        break;
+        cfg.colorIdx = colorIdx; saveCfg(); syncMenuState();
+        toast('Color: ' + NEON_COLORS[colorIdx].name); break;
       case 'setBrush':
         brushIdx = clampInt(ds.i, 0, BRUSHES.length - 1);
-        cfg.brushIdx = brushIdx;
-        saveCfg();
-        syncMenuState();
-        toast('Grosor: ' + BRUSHES[brushIdx].label);
-        break;
-      case 'undo':
-        undoStroke();
-        break;
-      case 'clear':
-        clearAllStrokes();
-        break;
+        cfg.brushIdx = brushIdx; saveCfg(); syncMenuState();
+        toast('Grosor: ' + BRUSHES[brushIdx].label); break;
+      case 'undo': undoStroke(); break;
+      case 'clear': clearAllStrokes(); break;
       case 'toggleYt':
         ytVisible = !ytVisible;
         if (ytVisible && !ytFrameL.src) loadYouTube(ytId || DEFAULT_YT, true);
-        placePanelsRelative();
-        syncMenuState();
-        toast(ytVisible ? 'YouTube visible' : 'YouTube oculto');
-        break;
+        placePanelsRelative(); syncMenuState();
+        toast(ytVisible ? 'YouTube visible' : 'YouTube oculto'); break;
       case 'toggleCast':
-        castVisible = !castVisible;
-        syncMenuState();
+        castVisible = !castVisible; syncMenuState();
         if (castVisible && !castConnected) {
-          if (cfg.castCode && /^\d{4}$/.test(cfg.castCode)) {
-            connectCast(cfg.castCode);
-          } else {
-            toast('Abriendo panel Cast');
-            if (!sbsMode) castModal.classList.add('open');
-          }
-        } else {
-          toast(castVisible ? 'Cast visible' : 'Cast oculto');
-        }
+          if (cfg.castCode && /^\d{4}$/.test(cfg.castCode)) connectCast(cfg.castCode);
+          else { toast('Abrí Cast PC para ingresar código'); if (!sbsMode) castModal.classList.add('open'); }
+        } else toast(castVisible ? 'Cast visible' : 'Cast oculto');
         break;
       case 'toggleWeb':
         webVisible = !webVisible;
         if (webVisible && !webFrameL.src) loadWebPanel(cfg.webInput || DEFAULT_WEB);
-        placePanelsRelative();
-        syncMenuState();
-        toast(webVisible ? 'Ventana Web visible' : 'Ventana Web oculta');
-        break;
+        placePanelsRelative(); syncMenuState();
+        toast(webVisible ? 'Web visible' : 'Web oculta'); break;
       case 'setYtOp':
-        cfg.ytOpacity = clampInt(ds.v, 25, 100);
-        saveCfg();
-        applyYtOpacity();
-        syncMenuState();
-        toast('Opacidad YT: ' + cfg.ytOpacity + '%');
-        break;
-      case 'recenter':
-        recenterView();
-        break;
+        cfg.ytOpacity = clampInt(ds.v, 25, 100); saveCfg(); applyYtOpacity(); syncMenuState();
+        toast('Opacidad YT: ' + cfg.ytOpacity + '%'); break;
+      case 'recenter': recenterView(); break;
+      case 'toggleGrid':
+        cfg.showGrid = !cfg.showGrid; saveCfg(); syncMenuState();
+        toast(cfg.showGrid ? 'Grilla 3D ON' : 'Grilla 3D OFF'); break;
       case 'toggleSpace':
-        cfg.spaceMode = !cfg.spaceMode;
-        saveCfg();
-        starField.visible = cfg.spaceMode;
-        updateBgVideoScale();
-        syncMenuState();
-        toast(cfg.spaceMode ? 'Modo Espacio' : 'Modo Cámara AR');
-        break;
-      case 'toggleFps':
-        cfg.showFps = !cfg.showFps;
-        saveCfg();
-        fpsL.hidden = !cfg.showFps;
-        fpsR.hidden = !cfg.showFps;
-        syncMenuState();
-        break;
-      case 'closeMenu':
-        setMenuOpen(false);
-        break;
-      case 'exitToCal':
-        setMenuOpen(false);
-        returnToPreflight();
-        break;
+        cfg.spaceMode = !cfg.spaceMode; saveCfg(); updateBgVideoScale(); syncMenuState();
+        toast(cfg.spaceMode ? 'Modo Espacio' : 'Modo Cámara AR'); break;
+      case 'closeMenu': setMenuOpen(false); break;
+      case 'exitToCal': setMenuOpen(false); returnToPreflight(); break;
       case 'ytTogglePlay':
-        if (ytState === 1) {
-          ytCmd(ytFrameL, 'pauseVideo');
-          ytCmd(ytFrameR, 'pauseVideo');
-        } else {
-          ytCmd(ytFrameL, 'playVideo');
-          if (sbsMode) ytCmd(ytFrameR, 'playVideo');
-        }
+        if (ytState === 1) { ytCmd(ytFrameL, 'pauseVideo'); ytCmd(ytFrameR, 'pauseVideo'); }
+        else { ytCmd(ytFrameL, 'playVideo'); if (sbsMode) ytCmd(ytFrameR, 'playVideo'); }
         break;
       case 'ytToggleMute':
-        ytMuted = !ytMuted;
-        ytCmd(ytFrameL, ytMuted ? 'mute' : 'unMute');
-        toast(ytMuted ? 'YouTube silenciado' : 'YouTube audio ON');
-        break;
+        ytMuted = !ytMuted; ytCmd(ytFrameL, ytMuted ? 'mute' : 'unMute');
+        toast(ytMuted ? 'YouTube silenciado' : 'YouTube audio ON'); break;
       case 'webReload':
-        if (webFrameL.src) {
-          const u = webFrameL.src;
-          webFrameL.src = u;
-          if (sbsMode) webFrameR.src = u;
-        }
+        if (webFrameL.src) { const u = webFrameL.src; webFrameL.src = u; if (sbsMode) webFrameR.src = u; }
         break;
-      case 'touchYt':
-        enterTouchMode('yt');
-        break;
-      case 'touchWeb':
-        enterTouchMode('web');
-        break;
+      case 'touchYt': enterTouchMode('yt'); break;
+      case 'touchWeb': enterTouchMode('web'); break;
     }
   }
 
-  // Click directo con dedo/mouse en cualquier botón con [data-act]
   document.addEventListener('click', e => {
-    const b = e.target.closest('[data-act]');
+    const b = e.target && typeof e.target.closest === 'function' ? e.target.closest('[data-act]') : null;
     if (!b) return;
     b.classList.add('flash');
-    setTimeout(() => b.classList.remove('flash'), 160);
+    setTimeout(() => b.classList.remove('flash'), 140);
     executeAction(b.dataset.act, b.dataset);
   });
+  menuFabL.addEventListener('click', () => setMenuOpen(!menuOpen));
+  menuFabR.addEventListener('click', () => setMenuOpen(!menuOpen));
 
-  gazeL.addEventListener('click', () => setMenuOpen(!menuOpen));
-  gazeR.addEventListener('click', () => setMenuOpen(!menuOpen));
-
-  // Modo táctil para tocar directamente dentro de un iframe (YouTube o Web/Chat)
   function enterTouchMode(target) {
     touchModeTarget = target;
     ytWinL.classList.toggle('interactive', target === 'yt');
@@ -1977,55 +1821,36 @@ import * as THREE from 'three';
     touchBanner.classList.remove('active');
   });
 
-  // Botones barra Debug
   $('dbgMenuBtn').addEventListener('click', () => setMenuOpen(!menuOpen));
   $('dbgUndoBtn').addEventListener('click', undoStroke);
-  $('dbgCastBtn').addEventListener('click', () => {
-    $('castModalCode').value = cfg.castCode || '';
-    castModal.classList.add('open');
-  });
+  $('dbgCastBtn').addEventListener('click', () => { $('castModalCode').value = cfg.castCode || ''; castModal.classList.add('open'); });
   $('dbgRecenterBtn').addEventListener('click', recenterView);
   $('dbgExitBtn').addEventListener('click', returnToPreflight);
-
-  // Modal Cast
   $('castModalGo').addEventListener('click', () => connectCast($('castModalCode').value));
   $('castModalSound').addEventListener('click', enableCastAudio);
   $('castModalClose').addEventListener('click', () => castModal.classList.remove('open'));
 
   /* =========================================================================
-   * 12. MEDIAPIPE HANDS (Desacoplado a 15-18 FPS, Canvas 320x240, Lite)
+   * 11. MEDIAPIPE HANDS LITE (16:9 288x162, ~20 FPS máx, 0 distorsión)
    * ========================================================================= */
-  let mpHands = null;
-  let mpReady = false;
-  let mpBusy = false;
-  let mpLastSend = 0;
-  let mpLastCamTime = -1;
-  let mpFrames = 0;
-  let mpHz = 0;
-  let mpWatchdog = null;
-  let latestLandmarks = null;
-  let handSeenAt = 0;
+  let mpHands = null, mpReady = false, mpBusy = false;
+  let mpLastSend = 0, mpLastCamTime = -1, mpFrames = 0, mpHz = 0, mpWatchdog = null;
+  let latestLandmarks = null, handSeenAt = 0;
 
   async function initMediaPipe(statusCb) {
     if (mpReady && mpHands) return true;
-    statusCb && statusCb('Cargando MediaPipe Hands Lite (~2 MB)…');
-    await loadScriptOnce(MP_CDN + '/hands.js', 20000);
-    if (typeof window.Hands !== 'function') {
-      throw new Error('No se pudo inicializar window.Hands desde CDN');
-    }
-    const h = new window.Hands({
-      locateFile: file => `${MP_CDN}/${file}`
-    });
+    statusCb && statusCb('Cargando MediaPipe Hands Lite…');
+    await loadScriptOnce(MP_CDN + '/hands.js', 22000);
+    if (typeof window.Hands !== 'function') throw new Error('window.Hands no disponible');
+    const h = new window.Hands({ locateFile: f => `${MP_CDN}/${f}` });
     h.setOptions({
       maxNumHands: 1,
-      modelComplexity: 0,           // Modelo Lite para Snapdragon 685
-      minDetectionConfidence: 0.55,
-      minTrackingConfidence: 0.50
+      modelComplexity: 0,
+      minDetectionConfidence: 0.50,
+      minTrackingConfidence: 0.42
     });
     h.onResults(res => {
-      mpBusy = false;
-      clearTimeout(mpWatchdog);
-      mpFrames++;
+      mpBusy = false; clearTimeout(mpWatchdog); mpFrames++;
       if (res && res.multiHandLandmarks && res.multiHandLandmarks.length > 0) {
         latestLandmarks = res.multiHandLandmarks[0];
         handSeenAt = performance.now();
@@ -2033,406 +1858,217 @@ import * as THREE from 'three';
         latestLandmarks = null;
       }
     });
-    mpHands = h;
-    mpReady = true;
+    mpHands = h; mpReady = true;
     return true;
   }
 
   function pumpMediaPipe(now) {
     if (!cfg.handsOn || !mpReady || !mpHands || mpBusy) return;
     if (cam.readyState < 2 || cam.paused) return;
-    if (now - mpLastSend < MP_MIN_INTERVAL) return; // Estricto 16 FPS máx.
+    if (now - mpLastSend < MP_MIN_INTERVAL) return;
     if (cam.currentTime === mpLastCamTime) return;
 
-    mpLastSend = now;
-    mpLastCamTime = cam.currentTime;
-    mpBusy = true;
-
+    mpLastSend = now; mpLastCamTime = cam.currentTime; mpBusy = true;
     try {
-      // Reducir frame 1280x720 -> canvas oculto 320x240 para cero lag térmico
-      mpCtx.drawImage(cam, 0, 0, MP_WIDTH, MP_HEIGHT);
+      mpCtx.drawImage(cam, 0, 0, MP_W, MP_H);
       const p = mpHands.send({ image: mpCanvas });
-      // Watchdog anti-bloqueo WASM
       clearTimeout(mpWatchdog);
-      mpWatchdog = setTimeout(() => { mpBusy = false; }, 1400);
-      if (p && typeof p.catch === 'function') {
-        p.catch(() => { mpBusy = false; clearTimeout(mpWatchdog); });
-      }
-    } catch {
-      mpBusy = false;
-      clearTimeout(mpWatchdog);
-    }
+      mpWatchdog = setTimeout(() => { mpBusy = false; }, 1100);
+      if (p && typeof p.catch === 'function') p.catch(() => { mpBusy = false; clearTimeout(mpWatchdog); });
+    } catch { mpBusy = false; clearTimeout(mpWatchdog); }
   }
 
   /* =========================================================================
-   * 13. LÓGICA DE GESTOS, SUAVIZADO LERP Y GRAFFITI 3D (60 FPS)
+   * 12. FILTRO ADAPTATIVO SIN LAG + ESQUELETO 3D GPU + GESTOS (SOLO PINZA!)
    * ========================================================================= */
-  const BONES = [
-    [0,1],[1,2],[2,3],[3,4],
-    [0,5],[5,6],[6,7],[7,8],
-    [5,9],[9,10],[10,11],[11,12],
-    [9,13],[13,14],[14,15],[15,16],
-    [13,17],[17,18],[18,19],[19,20],
-    [0,17]
-  ];
-
-  // Estado suavizado de puntero en espacio normalizado de ojo [0..1]
-  const ptr = { x: 0.5, y: 0.5, depth: 920, on: false };
-  const targetPtr = { x: 0.5, y: 0.5, depth: 920 };
-  const worldPtr = new THREE.Vector3(0, 0, -920);
-  const smoothWorldPtr = new THREE.Vector3(0, 0, -920);
-
+  const ptr = { x: 0.5, y: 0.5, depth: 880, on: false };
+  const rayTmp = new THREE.Vector3();
+  const worldPtr = new THREE.Vector3(0, 0, -880);
+  const skelWorldPt = new THREE.Vector3();
   let isPinching = false;
-  let palmHoldT = 0;
-  let palmLatched = false;
-  let fistHoldT = 0;
-  let dwellT = 0;
-  let dwellTarget = null;
-  let gazeHoldT = 0;
-  const PALM_HOLD_NEED = 1.0; // Obligatorio: 1 segundo palma abierta
-  const DWELL_NEED = 0.55;
-  const GAZE_NEED = 0.85;
 
   function videoNormToEyeNorm(lm) {
-    const vw = cam.videoWidth || 1280;
-    const vh = cam.videoHeight || 720;
+    const vw = cam.videoWidth || 960, vh = cam.videoHeight || 540;
     const s = Math.max(eyeW / vw, eyeH / vh);
-    const ox = (eyeW - vw * s) * 0.5;
-    const oy = (eyeH - vh * s) * 0.5;
     return [
-      (lm.x * vw * s + ox) / eyeW,
-      (lm.y * vh * s + oy) / eyeH
+      (lm.x * vw * s + (eyeW - vw * s) * 0.5) / eyeW,
+      (lm.y * vh * s + (eyeH - vh * s) * 0.5) / eyeH
     ];
   }
+  const lmDistAsp = (a, b, asp) => Math.hypot((a.x - b.x) * asp, a.y - b.y);
 
-  function lmDistAspect(a, b, asp) {
-    return Math.hypot((a.x - b.x) * asp, a.y - b.y);
+  function eyeToWorld(ex, ey, depth, out) {
+    rayTmp.set(ex * 2 - 1, -(ey * 2 - 1), 0.5).unproject(centerCam).sub(centerCam.position).normalize();
+    return out.copy(rayTmp).multiplyScalar(depth);
   }
 
-  function updateHandInteraction(dt, now) {
-    const hasFreshHand = !!(latestLandmarks && (now - handSeenAt < 380));
-    let palmProgress = 0;
-    let dwellProgress = 0;
-    let gazeHot = false;
-    let gazeProgress = 0;
+  function updateHands(dt, now) {
+    const fresh = !!(latestLandmarks && (now - handSeenAt < 340));
+    if (!fresh) {
+      if (isPinching) { isPinching = false; if (activeStroke) finishStroke(); }
+      ptr.on = false;
+      reticleGroup.visible = false;
+      skelLines.visible = false;
+      if (activeStroke && activeStroke.dirty) { rebuildStrokeMesh(activeStroke); activeStroke.dirty = false; }
+      return;
+    }
 
-    if (hasFreshHand) {
-      const lm = latestLandmarks;
-      const vw = cam.videoWidth || 1280;
-      const vh = cam.videoHeight || 720;
-      const asp = vw / vh;
+    const lm = latestLandmarks;
+    const vw = cam.videoWidth || 960, vh = cam.videoHeight || 540;
+    const asp = vw / vh;
+    const handSize = Math.max(0.05, lmDistAsp(lm[0], lm[9], asp));
+    const pinchRatio = lmDistAsp(lm[4], lm[8], asp) / handSize;
 
-      // Escala de la mano para estimar profundidad 3D
-      const handSize = Math.max(0.05, lmDistAspect(lm[0], lm[9], asp));
-      const pinchRatio = lmDistAspect(lm[4], lm[8], asp) / handSize;
+    const [tx, ty] = videoNormToEyeNorm(lm[8]);
+    const clampedX = THREE.MathUtils.clamp(tx, 0.02, 0.98);
+    const clampedY = THREE.MathUtils.clamp(ty, 0.02, 0.98);
+    // Profundidad anclada más estable (rango cómodo frente al usuario y delante de YouTube!)
+    const targetDepth = THREE.MathUtils.clamp(190 / handSize, 620, 1180);
 
-      const ext = (tip, pip) => lmDistAspect(lm[0], lm[tip], asp) > lmDistAspect(lm[0], lm[pip], asp) * 1.12;
-      const isOpenPalm = !isPinching && pinchRatio > 0.55 && ext(8,6) && ext(12,10) && ext(16,14) && ext(20,18);
-      const isFist = !ext(8,6) && !ext(12,10) && !ext(16,14) && !ext(20,18);
+    // Filtro One-Euro-style adaptativo: suave si está quieto, instantáneo si pintás rápido!
+    if (!ptr.on) {
+      ptr.x = clampedX; ptr.y = clampedY; ptr.depth = targetDepth; ptr.on = true;
+    } else {
+      const vel = Math.hypot(clampedX - ptr.x, clampedY - ptr.y) / dt;
+      const cutoff = THREE.MathUtils.clamp(4.5 + vel * 18.0, 4.5, 34.0);
+      const a = 1 - Math.exp(-cutoff * dt);
+      ptr.x += (clampedX - ptr.x) * a;
+      ptr.y += (clampedY - ptr.y) * a;
+      ptr.depth += (targetDepth - ptr.depth) * (1 - Math.exp(-5.0 * dt));
+    }
 
-      // Punta del índice (landmark 8) proyectada en coordenadas de ojo
-      const [ex, ey] = videoNormToEyeNorm(lm[8]);
-      targetPtr.x = THREE.MathUtils.clamp(ex, 0.02, 0.98);
-      targetPtr.y = THREE.MathUtils.clamp(ey, 0.02, 0.98);
-      targetPtr.depth = THREE.MathUtils.clamp(195 / handSize, 520, 1450);
+    eyeToWorld(ptr.x, ptr.y, ptr.depth, worldPtr);
 
-      // LERP continuo a 60 FPS para que el movimiento sea fluido aunque MediaPipe corra a 16 FPS
-      const alpha = 1 - Math.exp(-dt * 18);
-      if (!ptr.on) {
-        ptr.x = targetPtr.x; ptr.y = targetPtr.y; ptr.depth = targetPtr.depth; ptr.on = true;
-      } else {
-        ptr.x += (targetPtr.x - ptr.x) * alpha;
-        ptr.y += (targetPtr.y - ptr.y) * alpha;
-        ptr.depth += (targetPtr.depth - ptr.depth) * (alpha * 0.65);
+    // Retícula 3D nítida en ambos ojos
+    reticleGroup.visible = !menuOpen;
+    reticleGroup.position.copy(worldPtr);
+    reticleGroup.lookAt(0, 0, 0);
+    const rs = (BRUSHES[brushIdx].width / 30) * (isPinching ? 0.88 : 1.0);
+    reticleGroup.scale.setScalar(rs);
+    retHaloMat.opacity = isPinching ? 0.82 : 0.34;
+
+    // Esqueleto 3D directo en WebGL (cero DOM overhead!)
+    if (cfg.showSkel && !menuOpen) {
+      let idx = 0;
+      const sDepth = ptr.depth + 26;
+      for (let i = 0; i < BONES.length; i++) {
+        const [a, b] = BONES[i];
+        const [ax, ay] = videoNormToEyeNorm(lm[a]);
+        const [bx, by] = videoNormToEyeNorm(lm[b]);
+        eyeToWorld(ax, ay, sDepth, skelWorldPt);
+        skelPos[idx++] = skelWorldPt.x; skelPos[idx++] = skelWorldPt.y; skelPos[idx++] = skelWorldPt.z;
+        eyeToWorld(bx, by, sDepth, skelWorldPt);
+        skelPos[idx++] = skelWorldPt.x; skelPos[idx++] = skelWorldPt.y; skelPos[idx++] = skelWorldPt.z;
       }
+      skelPosAttr.needsUpdate = true;
+      skelLines.visible = true;
+    } else {
+      skelLines.visible = false;
+    }
 
-      // Calcular posición 3D en el mundo anclado al giroscopio
-      const ndcX = ptr.x * 2 - 1;
-      const ndcY = -(ptr.y * 2 - 1);
-      const rayDir = new THREE.Vector3(ndcX, ndcY, 0.5).unproject(centerCam).sub(centerCam.position).normalize();
-      worldPtr.copy(rayDir).multiplyScalar(ptr.depth);
-      smoothWorldPtr.lerp(worldPtr, isPinching ? 0.55 : 0.72);
-
-      // Posicionar retícula 3D
-      reticleGroup.visible = true;
-      reticleGroup.position.copy(smoothWorldPtr);
-      reticleGroup.lookAt(0, 0, 0);
-      const bScale = (BRUSHES[brushIdx].width / 28) * (isPinching ? 0.85 : 1.0);
-      reticleGroup.scale.setScalar(bScale);
-      retHaloMat.opacity = isPinching ? 0.62 : 0.24;
-
-      // Detección de pinza con histéresis (evita cortes durante el spray)
-      const pinchOn = cfg.pinch;
-      const pinchOff = Math.min(0.68, cfg.pinch + 0.14);
-
+    // ÚNICO gesto: Pinza (pulgar + índice) para pintar graffiti 3D (NO abre menú nunca!)
+    const pinchOn = cfg.pinch;
+    const pinchOff = Math.min(0.70, cfg.pinch + 0.14);
+    if (!menuOpen && !touchModeTarget) {
       if (!isPinching && pinchRatio < pinchOn) {
         isPinching = true;
-        if (menuOpen) {
-          if (hoverBtn) {
-            const flashElL = hoverBtn.elL;
-            const flashElR = hoverBtn.elR;
-            flashElL.classList.add('flash');
-            if (flashElR) flashElR.classList.add('flash');
-            setTimeout(() => {
-              flashElL.classList.remove('flash');
-              if (flashElR) flashElR.classList.remove('flash');
-            }, 140);
-            executeAction(hoverBtn.act, hoverBtn.ds);
-          }
-        } else if (!touchModeTarget) {
-          startStroke(smoothWorldPtr);
-        }
+        startStroke(worldPtr);
       } else if (isPinching && pinchRatio > pinchOff) {
         isPinching = false;
-        if (activeStroke) finishStroke();
+        finishStroke();
       }
-
-      // Spray continuo mientras dura la pinza
-      if (isPinching && !menuOpen && activeStroke) {
-        appendStrokePoint(smoothWorldPtr);
-        const colObj = new THREE.Color(NEON_COLORS[colorIdx].hex);
-        spawnSprayBurst(smoothWorldPtr, colObj, BRUSHES[brushIdx].width * 0.55);
+      if (isPinching && activeStroke) {
+        appendStrokePoint(worldPtr);
+        spawnSprayMist(worldPtr, NEON_COLORS[colorIdx].hex, BRUSHES[brushIdx].width * 0.5);
       }
-
-      // Interacción con menú espacial (apuntar con índice + dwell click)
-      if (menuOpen) {
-        if (!menuBtnsL.length) refreshMenuRects();
-        const hit = menuBtnsL.find(b => ptr.x >= b.x0 && ptr.x <= b.x1 && ptr.y >= b.y0 && ptr.y <= b.y1) || null;
-        if (hit !== hoverBtn) {
-          clearHoverBtn();
-          hoverBtn = hit;
-          dwellT = 0;
-          dwellTarget = hit;
-          if (hit) {
-            hit.elL.classList.add('hot');
-            if (hit.elR) hit.elR.classList.add('hot');
-          }
-        }
-        if (hit && !isPinching) {
-          dwellT += dt;
-          dwellProgress = Math.min(1, dwellT / DWELL_NEED);
-          if (dwellT >= DWELL_NEED) {
-            dwellT = 0;
-            executeAction(hit.act, hit.ds);
-            refreshMenuRects();
-          }
-        } else {
-          dwellT = 0;
-        }
-      } else {
-        clearHoverBtn();
-        dwellT = 0;
-      }
-
-      // Palma abierta sostenida 1.0s -> desplegar menú espacial
-      if (isOpenPalm) {
-        if (!palmLatched) {
-          palmHoldT += dt;
-          palmProgress = Math.min(1, palmHoldT / PALM_HOLD_NEED);
-          if (palmHoldT >= PALM_HOLD_NEED) {
-            palmHoldT = 0;
-            palmLatched = true;
-            setMenuOpen(!menuOpen);
-            toast(menuOpen ? 'Menú espacial abierto' : 'Menú cerrado');
-          }
-        }
-      } else {
-        palmHoldT = 0;
-        palmLatched = false;
-      }
-
-      // Puño cerrado 0.5s -> cerrar menú rápidamente
-      if (isFist && menuOpen) {
-        fistHoldT += dt;
-        if (fistHoldT > 0.5) {
-          fistHoldT = 0;
-          setMenuOpen(false);
-          toast('Menú cerrado');
-        }
-      } else {
-        fistHoldT = 0;
-      }
-
-      // Dibujar esqueleto y puntero nítido en SVG en ambos ojos
-      drawHandOverlay(lm, palmProgress, dwellProgress);
-    } else {
-      // Mano perdida
-      if (isPinching) {
-        isPinching = false;
-        if (activeStroke) finishStroke();
-      }
-      ptr.on = false;
-      palmHoldT = 0;
-      palmLatched = false;
-      fistHoldT = 0;
-      dwellT = 0;
-      clearHoverBtn();
-      reticleGroup.visible = false;
-      handSvgL.innerHTML = '';
-      if (sbsMode) handSvgR.innerHTML = '';
+    } else if (isPinching) {
+      isPinching = false;
+      finishStroke();
     }
 
-    // Gatillo inferior por mirada (hands-free: mirar hacia abajo ~26° sin menú abierto)
-    if (!menuOpen && ori) {
-      const lookVec = new THREE.Vector3(0, 0, -1).applyQuaternion(centerCam.quaternion);
-      if (lookVec.y < -0.45) {
-        gazeHot = true;
-        gazeHoldT += dt;
-        gazeProgress = Math.min(1, gazeHoldT / GAZE_NEED);
-        if (gazeHoldT >= GAZE_NEED) {
-          gazeHoldT = 0;
-          setMenuOpen(true);
-          toast('Menú abierto por mirada');
-        }
-      } else {
-        gazeHoldT = 0;
-      }
-    } else {
-      gazeHoldT = 0;
-    }
-
-    gazeL.classList.toggle('hot', gazeHot);
-    gazeR.classList.toggle('hot', gazeHot);
-    gazeBarL.style.width = (gazeProgress * 100).toFixed(0) + '%';
-    gazeBarR.style.width = (gazeProgress * 100).toFixed(0) + '%';
-
-    // Reconstruir malla del trazo activo una vez por frame visual si cambió
     if (activeStroke && activeStroke.dirty) {
       rebuildStrokeMesh(activeStroke);
       activeStroke.dirty = false;
     }
   }
 
-  function drawHandOverlay(lm, palmProgress, dwellProgress) {
-    const cx = (ptr.x * eyeW).toFixed(1);
-    const cy = (ptr.y * eyeH).toFixed(1);
-    const col = NEON_COLORS[colorIdx].hex;
-    let markup = '';
-
-    if (cfg.showSkel) {
-      let pathD = '';
-      for (let i = 0; i < BONES.length; i++) {
-        const [a, b] = BONES[i];
-        const [ax, ay] = videoNormToEyeNorm(lm[a]);
-        const [bx, by] = videoNormToEyeNorm(lm[b]);
-        pathD += `M${(ax * eyeW).toFixed(1)},${(ay * eyeH).toFixed(1)}L${(bx * eyeW).toFixed(1)},${(by * eyeH).toFixed(1)}`;
-      }
-      markup += `<path d="${pathD}" stroke="rgba(180,235,255,0.42)" stroke-width="1.6" fill="none" stroke-linecap="round"/>`;
-      const [px, py] = videoNormToEyeNorm(lm[9]);
-      if (palmProgress > 0.04) {
-        const r = 30;
-        const circ = 2 * Math.PI * r;
-        const dash = (circ * (1 - palmProgress)).toFixed(1);
-        markup += `<circle cx="${(px * eyeW).toFixed(1)}" cy="${(py * eyeH).toFixed(1)}" r="${r}" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="4"/>`;
-        markup += `<circle cx="${(px * eyeW).toFixed(1)}" cy="${(py * eyeH).toFixed(1)}" r="${r}" fill="none" stroke="#2ee6ff" stroke-width="4" stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${dash}" transform="rotate(-90 ${(px * eyeW).toFixed(1)} ${(py * eyeH).toFixed(1)})"/>`;
-      }
-    }
-
-    // Retícula crisp de puntero
-    const pr = isPinching ? 8 : 11;
-    markup += `<circle cx="${cx}" cy="${cy}" r="${pr}" fill="${isPinching ? col : 'none'}" fill-opacity="0.7" stroke="${col}" stroke-width="2.2"/>`;
-    markup += `<circle cx="${cx}" cy="${cy}" r="2.2" fill="#fff"/>`;
-
-    if (dwellProgress > 0.04) {
-      const r = 19;
-      const circ = 2 * Math.PI * r;
-      const dash = (circ * (1 - dwellProgress)).toFixed(1);
-      markup += `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="#2ee6ff" stroke-width="3" stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${dash}" transform="rotate(-90 ${cx} ${cy})"/>`;
-    }
-
-    handSvgL.innerHTML = markup;
-    if (sbsMode) handSvgR.innerHTML = markup;
-  }
-
   /* =========================================================================
-   * 14. PROYECCIÓN 3D -> VENTANAS FLOTANTES DOM (YouTube & Web/Chat SBS)
+   * 13. PROYECCIÓN 3D DE VENTANAS CON DISPARIDAD ESTÉREO REAL + ÁNGULO 3D
    * ========================================================================= */
-  const projV = new THREE.Vector3();
-  const invPos = new THREE.Vector3();
+  const projV = new THREE.Vector3(), camRel = new THREE.Vector3();
+  const focalPx = () => (eyeH * 0.5) / Math.tan(THREE.MathUtils.degToRad(WORLD_FOV * 0.5));
 
   function projectDomWindow(anchor, winL, winR, baseDist) {
     const isShown = (winL === ytWinL) ? ytVisible : webVisible;
     if (!isShown) return;
 
+    camRel.copy(anchor).applyMatrix4(centerCam.matrixWorldInverse);
+    const depth = -camRel.z;
     projV.copy(anchor).project(centerCam);
-    const depth = -invPos.copy(anchor).applyMatrix4(centerCam.matrixWorldInverse).z;
-    const inFront = depth > 80 && projV.z < 1;
-
-    if (!inFront) {
+    if (depth <= 120 || projV.z > 1) {
       winL.style.transform = 'translate(-9999px,-9999px)';
       winR.style.transform = 'translate(-9999px,-9999px)';
       return;
     }
+
     const sx = (projV.x * 0.5 + 0.5) * eyeW;
     const sy = (-projV.y * 0.5 + 0.5) * eyeH;
-    const sc = THREE.MathUtils.clamp(baseDist / depth, 0.55, 1.35);
+    const sc = THREE.MathUtils.clamp(baseDist / depth, 0.52, 1.28);
 
-    const tx = (sx - eyeW * 0.5).toFixed(1);
-    const ty = (sy - eyeH * 0.5).toFixed(1);
-    const tf = `translate(-50%,-50%) translate3d(${tx}px,${ty}px,0) scale(${sc.toFixed(3)})`;
-    winL.style.transform = tf;
-    if (sbsMode) winR.style.transform = tf;
+    // Perspectiva real al girar la cabeza (se siente clavada en el espacio!)
+    const yawDeg = THREE.MathUtils.clamp(-THREE.MathUtils.radToDeg(Math.atan2(camRel.x, depth)) * 0.72, -26, 26);
+    const pitchDeg = THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(Math.atan2(camRel.y, Math.hypot(camRel.x, depth))) * 0.55, -18, 18);
+
+    // Disparidad binocular exacta coincidiendo con stereoCamL / stereoCamR!
+    const disp = sbsMode ? (cfg.depth3d * focalPx()) / depth : 0;
+    const txBase = sx - eyeW * 0.5;
+    const tyBase = sy - eyeH * 0.5;
+
+    winL.style.transform = `translate(-50%,-50%) perspective(920px) translate3d(${(txBase + disp).toFixed(1)}px,${tyBase.toFixed(1)}px,0) rotateY(${yawDeg.toFixed(1)}deg) rotateX(${pitchDeg.toFixed(1)}deg) scale(${sc.toFixed(3)})`;
+    if (sbsMode) {
+      winR.style.transform = `translate(-50%,-50%) perspective(920px) translate3d(${(txBase - disp).toFixed(1)}px,${tyBase.toFixed(1)}px,0) rotateY(${yawDeg.toFixed(1)}deg) rotateX(${pitchDeg.toFixed(1)}deg) scale(${sc.toFixed(3)})`;
+    }
   }
 
   /* =========================================================================
-   * 15. RENDER LOOP DESACOPLADO (60 FPS visuales / 15-18 FPS MediaPipe)
+   * 14. RENDER LOOP (60 FPS RENDER + 3DoF, MEDIAPIPE DESACOPLADO)
    * ========================================================================= */
-  let prevNow = performance.now();
-  let renderFrames = 0;
-  let fpsTimer = performance.now();
+  let prevNow = performance.now(), renderFrames = 0, fpsTimer = performance.now();
   const rightVec = new THREE.Vector3();
-
-  function renderEye(camObj, vx, vy, vw, vh) {
-    renderer.setViewport(vx, vy, vw, vh);
-    renderer.setScissor(vx, vy, vw, vh);
-    renderer.clear();
-    renderer.render(bgScene, bgCam);
-    renderer.clearDepth();
-    renderer.render(glScene, camObj);
-  }
 
   function mainLoop(now) {
     if (!running) return;
     const dt = Math.min(0.05, Math.max(0.001, (now - prevNow) / 1000));
     prevNow = now;
+    const tSec = now * 0.001;
 
-    // 1. Actualizar giroscopio 3DoF (60 FPS fluido)
+    // Actualizar pulso neón sutil en shaders activos
+    brushMats[colorIdx].uniforms.uTime.value = tSec;
+
     updateGyroCamera();
-
-    // 2. Alimentar MediaPipe de manera estrictamente limitada (15-18 FPS)
     pumpMediaPipe(now);
-
-    // 3. Interacción, suavizado LERP y graffiti 3D (60 FPS)
-    updateHandInteraction(dt, now);
+    updateHands(dt, now);
     updateParticles(dt);
 
-    // 4. Proyectar ventanas flotantes (YouTube y Web/Chat) en ambos ojos
-    if (touchModeTarget === 'yt') {
-      ytWinL.style.transform = 'translate(-50%,-50%) scale(1.08)';
-    } else {
-      projectDomWindow(ytAnchor, ytWinL, ytWinR, PANEL_YT_DIST);
-    }
-    if (touchModeTarget === 'web') {
-      webWinL.style.transform = 'translate(-50%,-50%) scale(1.08)';
-    } else {
-      projectDomWindow(webAnchor, webWinL, webWinR, PANEL_WEB_DIST);
-    }
+    // Ventanas flotantes con profundidad 3D estéreo
+    if (touchModeTarget === 'yt') ytWinL.style.transform = 'translate(-50%,-50%) scale(1.06)';
+    else projectDomWindow(ytAnchor, ytWinL, ytWinR, PANEL_YT_DIST);
+    if (touchModeTarget === 'web') webWinL.style.transform = 'translate(-50%,-50%) scale(1.06)';
+    else projectDomWindow(webAnchor, webWinL, webWinR, PANEL_WEB_DIST);
 
-    // 5. Renderizado WebGL único (SBS Stereo o Debug Mono)
+    // Renderizado WebGL único (Stereo SBS o Mono)
     renderer.setScissorTest(true);
     if (sbsMode) {
       const halfW = Math.floor(W / 2);
       const lensScale = THREE.MathUtils.clamp(cfg.scale / 100, 0.6, 1.15);
       const ipdShiftPx = (cfg.ipd / 100) * halfW;
-
       const drawW = Math.round(halfW * lensScale);
       const drawH = Math.round(H * lensScale);
       const vy = Math.round((H - drawH) / 2);
       const vxL = Math.round((halfW - drawW) / 2 + ipdShiftPx);
       const vxR = Math.round(halfW + (halfW - drawW) / 2 - ipdShiftPx);
 
-      // Baseline estéreo sutil para profundidad binocular real en graffiti 3D
-      const stereoHalf = 18;
+      const stereoHalf = cfg.depth3d; // Profundidad binocular real!
       rightVec.set(1, 0, 0).applyQuaternion(centerCam.quaternion);
       stereoCamL.quaternion.copy(centerCam.quaternion);
       stereoCamR.quaternion.copy(centerCam.quaternion);
@@ -2441,89 +2077,70 @@ import * as THREE from 'three';
       stereoCamL.updateMatrixWorld();
       stereoCamR.updateMatrixWorld();
 
-      // Clip estricto dentro de cada mitad de ojo
       const lx0 = Math.max(0, vxL), lx1 = Math.min(halfW, vxL + drawW);
       if (lx1 > lx0) {
         renderer.setViewport(vxL, vy, drawW, drawH);
         renderer.setScissor(lx0, Math.max(0, vy), lx1 - lx0, Math.min(H, drawH));
-        renderer.clear();
-        renderer.render(bgScene, bgCam);
-        renderer.clearDepth();
-        renderer.render(glScene, stereoCamL);
+        renderer.clear(); renderer.render(bgScene, bgCam);
+        renderer.clearDepth(); renderer.render(glScene, stereoCamL);
       }
-
       const rx0 = Math.max(halfW, vxR), rx1 = Math.min(W, vxR + drawW);
       if (rx1 > rx0) {
         renderer.setViewport(vxR, vy, drawW, drawH);
         renderer.setScissor(rx0, Math.max(0, vy), rx1 - rx0, Math.min(H, drawH));
-        renderer.clear();
-        renderer.render(bgScene, bgCam);
-        renderer.clearDepth();
-        renderer.render(glScene, stereoCamR);
+        renderer.clear(); renderer.render(bgScene, bgCam);
+        renderer.clearDepth(); renderer.render(glScene, stereoCamR);
       }
     } else {
-      renderEye(centerCam, 0, 0, W, H);
+      renderer.setViewport(0, 0, W, H);
+      renderer.setScissor(0, 0, W, H);
+      renderer.clear(); renderer.render(bgScene, bgCam);
+      renderer.clearDepth(); renderer.render(glScene, centerCam);
     }
     renderer.setScissorTest(false);
 
-    // 6. Telemetría discreta FPS (1 vez por segundo)
     renderFrames++;
     if (now - fpsTimer >= 1000) {
       const rFps = Math.round(renderFrames * 1000 / (now - fpsTimer));
       mpHz = Math.round(mpFrames * 1000 / (now - fpsTimer));
-      renderFrames = 0;
-      mpFrames = 0;
-      fpsTimer = now;
-
-      const handOk = !!(latestLandmarks && (now - handSeenAt < 600));
-      const dotCls = handOk ? 'ok' : (mpReady ? 'wait' : '');
-      const kVtx = (totalVertices / 1000).toFixed(1) + 'k';
-      const label = `${rFps} FPS · MP ${cfg.handsOn ? mpHz : 0}Hz · ${kVtx}v`;
-      dotL.className = dotCls;
-      dotR.className = dotCls;
-      fpsTextL.textContent = label;
-      fpsTextR.textContent = label;
+      renderFrames = 0; mpFrames = 0; fpsTimer = now;
+      const ok = !!(latestLandmarks && (now - handSeenAt < 500));
+      const cls = ok ? 'ok' : (mpReady ? 'wait' : '');
+      const lbl = `${rFps} FPS · MP ${cfg.handsOn ? mpHz : 0}Hz · ${(totalVertices / 1000).toFixed(1)}kv`;
+      dotL.className = cls; dotR.className = cls;
+      fpsTextL.textContent = lbl; fpsTextR.textContent = lbl;
     }
 
     rafId = requestAnimationFrame(mainLoop);
   }
 
   /* =========================================================================
-   * 16. ARRANQUE (Cámara 720p30, Gyro, Fullscreen, Landscape, WakeLock)
+   * 15. PERMISOS, CÁMARA (CONFIGURABLE), FULLSCREEN, WAKELOCK
    * ========================================================================= */
-  async function requestCameraStream() {
+  async function requestCameraStream(presetKey) {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      throw new Error('Tu navegador no soporta cámara web. Verificá que estés usando HTTPS (Chrome Android).');
+      throw new Error('Navegador sin soporte de cámara. Abrí por HTTPS (Brave/Chrome Android).');
     }
+    const pr = CAM_PRESETS[presetKey] || CAM_PRESETS.bal;
     const attempts = [
-      { audio: false, video: { facingMode: { exact: 'environment' }, width: { ideal: 1280, max: 1280 }, height: { ideal: 720, max: 720 }, frameRate: { ideal: 30, max: 30 } } },
-      { audio: false, video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 30 } } },
-      { audio: false, video: { width: { ideal: 1280 }, height: { ideal: 720 } } },
+      { audio: false, video: { facingMode: { exact: 'environment' }, width: { ideal: pr.w, max: pr.w }, height: { ideal: pr.h, max: pr.h }, frameRate: { ideal: 30, max: 30 } } },
+      { audio: false, video: { facingMode: 'environment', width: { ideal: pr.w }, height: { ideal: pr.h }, frameRate: { ideal: 30, max: 30 } } },
+      { audio: false, video: { width: { ideal: pr.w }, height: { ideal: pr.h } } },
       { audio: false, video: true }
     ];
     let lastErr = null;
-    for (const constraints of attempts) {
-      try {
-        const s = await navigator.mediaDevices.getUserMedia(constraints);
-        return s;
-      } catch (e) {
+    for (const c of attempts) {
+      try { return await navigator.mediaDevices.getUserMedia(c); }
+      catch (e) {
         lastErr = e;
-        if (e && (e.name === 'NotAllowedError' || e.name === 'PermissionDeniedError' || e.name === 'SecurityError')) {
-          break;
-        }
+        if (e && (e.name === 'NotAllowedError' || e.name === 'PermissionDeniedError' || e.name === 'SecurityError')) break;
       }
     }
-    const name = lastErr && lastErr.name;
-    if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
-      throw new Error('Permiso de cámara denegado. Habilitalo desde el candado de la barra de direcciones en Chrome.');
-    }
-    if (name === 'NotReadableError' || name === 'TrackStartError') {
-      throw new Error('La cámara está siendo usada por otra app. Cerrala e intentá de nuevo.');
-    }
-    if (name === 'NotFoundError') {
-      throw new Error('No se detectó cámara en este dispositivo.');
-    }
-    throw new Error('Error al abrir la cámara: ' + (lastErr && lastErr.message ? lastErr.message : 'desconocido'));
+    const n = lastErr && lastErr.name;
+    if (n === 'NotAllowedError' || n === 'PermissionDeniedError') throw new Error('Permiso de cámara denegado. Habilitalo desde el candado de la barra en Brave/Chrome.');
+    if (n === 'NotReadableError' || n === 'TrackStartError') throw new Error('La cámara está en uso por otra app.');
+    if (n === 'NotFoundError') throw new Error('No se encontró cámara trasera.');
+    throw new Error('Error de cámara: ' + (lastErr && lastErr.message || 'desconocido'));
   }
 
   async function requestWakeLockSafe() {
@@ -2534,109 +2151,77 @@ import * as THREE from 'three';
       }
     } catch {}
   }
-
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && running) {
-      requestWakeLockSafe();
-    }
+    if (document.visibilityState === 'visible' && running) requestWakeLockSafe();
   });
 
   async function enterExperience(useSbs) {
     clearPfAlert();
     sbsMode = useSbs;
-
-    const btnA = $('enterVR'), btnB = $('enterDebug');
-    btnA.disabled = true; btnB.disabled = true;
+    const bA = $('enterVR'), bB = $('enterDebug');
+    bA.disabled = true; bB.disabled = true;
 
     try {
-      // 1. Permiso de giroscopio (iOS solicita gesto explícito; Android ya lo habilita)
       try {
-        if (window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === 'function') {
+        if (window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === 'function')
           motionOK = (await DeviceOrientationEvent.requestPermission()) === 'granted';
-        } else {
-          motionOK = 'DeviceOrientationEvent' in window;
-        }
+        else motionOK = 'DeviceOrientationEvent' in window;
       } catch { motionOK = false; }
 
-      // 2. Fullscreen + Landscape Lock solo en modo VR Box (en un solo toque)
       if (useSbs) {
-        try {
-          const el = document.documentElement;
-          if (!document.fullscreenElement && el.requestFullscreen) {
-            await el.requestFullscreen({ navigationUI: 'hide' });
-          }
-        } catch {}
-        try {
-          if (screen.orientation && screen.orientation.lock) {
-            await screen.orientation.lock('landscape');
-          }
-        } catch {}
+        try { if (!document.fullscreenElement && document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); } catch {}
+        try { if (screen.orientation && screen.orientation.lock) await screen.orientation.lock('landscape'); } catch {}
       }
-
-      // 3. WakeLock para que no se apague la pantalla dentro del VR Box
       await requestWakeLockSafe();
 
-      // 4. Cámara trasera 1280x720@30fps
-      if (!camActive) {
-        showPfAlert('Abriendo cámara trasera (1280×720 @ 30 FPS)…', 'info');
+      if (!camActive || camActivePreset !== cfg.camQ) {
+        if (camStream) { camStream.getTracks().forEach(t => t.stop()); camStream = null; camActive = false; }
+        const pr = CAM_PRESETS[cfg.camQ] || CAM_PRESETS.bal;
+        showPfAlert(`Abriendo cámara (${pr.w}×${pr.h} @ 30 FPS)…`, 'info');
         try {
-          camStream = await requestCameraStream();
+          camStream = await requestCameraStream(cfg.camQ);
           cam.srcObject = camStream;
           await cam.play();
-          camActive = true;
-        } catch (camErr) {
+          camActive = true; camActivePreset = cfg.camQ;
+        } catch (err) {
           if (!cfg.spaceMode) {
-            showPfAlert(camErr.message + ' (Tip: podés activar "Fondo Espacio" para probar sin cámara.)', 'error');
-            btnA.disabled = false; btnB.disabled = false;
+            showPfAlert(err.message + ' (O activá "Fondo Espacio" para probar sin cámara.)', 'error');
             return;
           }
         }
       }
 
-      // 5. MediaPipe Hands Lite (opcional si el usuario lo dejó encendido)
       if (cfg.handsOn && camActive) {
-        try {
-          await initMediaPipe(msg => showPfAlert(msg, 'info'));
-        } catch (mpErr) {
-          showPfAlert('Hand tracking no pudo cargarse: ' + mpErr.message + '. Continuando con modo sin tracking.', 'warn');
-        }
+        try { await initMediaPipe(m => showPfAlert(m, 'info')); }
+        catch (err) { showPfAlert('Hand tracking no cargó: ' + err.message, 'warn'); }
       }
 
-      // 6. Leer YouTube / Web / Cast desde pre-flight
-      const ytParsed = parseYtId($('ytInput').value) || DEFAULT_YT;
-      cfg.ytInput = ytParsed;
+      cfg.ytInput = parseYtId($('ytInput').value) || DEFAULT_YT;
       cfg.webInput = $('webInput').value.trim();
       cfg.castCode = $('castInput').value.trim();
       saveCfg();
 
-      // 7. Activar escena
       clearPfAlert();
       preflight.classList.add('hidden');
       eyesEl.classList.add('active');
       debugBar.classList.toggle('active', !sbsMode);
 
-      starField.visible = !!cfg.spaceMode;
       applyOptics();
       needsYawZero = true;
       updateGyroCamera();
       placePanelsRelative();
+      setMenuOpen(false);
       syncMenuState();
 
       ytVisible = true;
-      loadYouTube(ytParsed, true);
+      loadYouTube(cfg.ytInput, true);
       applyYtOpacity();
 
-      if (cfg.webInput) {
-        webVisible = true;
-        loadWebPanel(cfg.webInput);
-      } else {
-        webVisible = false;
-      }
+      if (cfg.webInput) { webVisible = true; loadWebPanel(cfg.webInput); }
+      else webVisible = false;
       setPanelVisibility();
 
-      if (cfg.castCode && /^\d{4}$/.test(cfg.castCode)) {
-        connectCast(cfg.castCode);
-      }
+      if (cfg.castCode && /^\d{4}$/.test(cfg.castCode)) connectCast(cfg.castCode);
 
       if (!running) {
         running = true;
@@ -2644,11 +2229,9 @@ import * as THREE from 'three';
         fpsTimer = prevNow;
         rafId = requestAnimationFrame(mainLoop);
       }
-
-      toast(sbsMode ? 'AR/VR activo · Palma 1s para Menú' : 'Modo Debug · Pinza o Menú para pintar', 3000);
+      toast(sbsMode ? 'VR Box listo · Tocá ▾ Menú cuando quieras' : 'Modo Debug · Pinza o arrastrá para pintar', 2600);
     } finally {
-      btnA.disabled = false;
-      btnB.disabled = false;
+      bA.disabled = false; bB.disabled = false;
     }
   }
 
@@ -2668,47 +2251,45 @@ import * as THREE from 'three';
   }
 
   /* =========================================================================
-   * 17. CONTROLES PRE-FLIGHT & CALIBRACIÓN EN VIVO
+   * 16. UI PRE-FLIGHT
    * ========================================================================= */
   function pinchLabel(v) {
-    if (v <= 0.29) return `Firme (${v.toFixed(2)})`;
-    if (v <= 0.42) return `Normal (${v.toFixed(2)})`;
-    return `Sensible (${v.toFixed(2)})`;
+    return v <= 0.30 ? `Firme (${v.toFixed(2)})` : v <= 0.43 ? `Normal (${v.toFixed(2)})` : `Sensible (${v.toFixed(2)})`;
   }
-
   function updateIpdPreview() {
-    const shiftPct = cfg.ipd * 1.1; // Visualmente claro en la miniatura
-    const sc = (cfg.scale / 100) * 0.92;
-    $('ipdPrevL').style.transform = `translateX(${shiftPct}%) scale(${sc.toFixed(2)})`;
-    $('ipdPrevR').style.transform = `translateX(${-shiftPct}%) scale(${sc.toFixed(2)})`;
+    const s = cfg.ipd * 1.1, sc = (cfg.scale / 100) * 0.92;
+    $('ipdPrevL').style.transform = `translateX(${s}%) scale(${sc.toFixed(2)})`;
+    $('ipdPrevR').style.transform = `translateX(${-s}%) scale(${sc.toFixed(2)})`;
   }
-
   function syncPreflightUI() {
-    $('slIpd').value = cfg.ipd;
-    $('valIpd').textContent = (cfg.ipd > 0 ? '+' : '') + cfg.ipd + '%';
-    $('slScale').value = cfg.scale;
-    $('valScale').textContent = cfg.scale + '%';
-    $('slPinch').value = cfg.pinch;
-    $('valPinch').textContent = pinchLabel(cfg.pinch);
-    $('slYtOp').value = cfg.ytOpacity;
-    $('valYtOp').textContent = cfg.ytOpacity + '%';
+    $('slIpd').value = cfg.ipd; $('valIpd').textContent = (cfg.ipd > 0 ? '+' : '') + cfg.ipd + '%';
+    $('slScale').value = cfg.scale; $('valScale').textContent = cfg.scale + '%';
+    $('slDepth').value = cfg.depth3d; $('valDepth').textContent = String(cfg.depth3d);
+    $('slPinch').value = cfg.pinch; $('valPinch').textContent = pinchLabel(cfg.pinch);
+    $('slYtOp').value = cfg.ytOpacity; $('valYtOp').textContent = cfg.ytOpacity + '%';
+    $('selCamQ').value = cfg.camQ || 'bal';
     $('chkFps').checked = !!cfg.showFps;
+    $('chkGrid').checked = !!cfg.showGrid;
     $('chkHands').checked = !!cfg.handsOn;
     $('chkSkel').checked = !!cfg.showSkel;
     $('chkSpace').checked = !!cfg.spaceMode;
     $('ytInput').value = cfg.ytInput || DEFAULT_YT;
     $('webInput').value = cfg.webInput || '';
     $('castInput').value = cfg.castCode || '';
-    $('ytValid').textContent = parseYtId($('ytInput').value) ? 'ID OK' : 'Revisar';
-    $('ytValid').style.color = parseYtId($('ytInput').value) ? '#3dff9a' : '#ffca3a';
+    const ok = !!parseYtId($('ytInput').value);
+    $('ytValid').textContent = ok ? 'ID OK' : 'Revisar';
+    $('ytValid').style.color = ok ? '#3dff9a' : '#ffca3a';
     updateIpdPreview();
   }
 
   $('slIpd').addEventListener('input', e => { cfg.ipd = +e.target.value; saveCfg(); syncPreflightUI(); });
   $('slScale').addEventListener('input', e => { cfg.scale = +e.target.value; saveCfg(); syncPreflightUI(); });
+  $('slDepth').addEventListener('input', e => { cfg.depth3d = +e.target.value; saveCfg(); syncPreflightUI(); });
   $('slPinch').addEventListener('input', e => { cfg.pinch = +e.target.value; saveCfg(); syncPreflightUI(); });
   $('slYtOp').addEventListener('input', e => { cfg.ytOpacity = +e.target.value; saveCfg(); syncPreflightUI(); applyYtOpacity(); });
+  $('selCamQ').addEventListener('change', e => { cfg.camQ = e.target.value; saveCfg(); });
   $('chkFps').addEventListener('change', e => { cfg.showFps = e.target.checked; saveCfg(); });
+  $('chkGrid').addEventListener('change', e => { cfg.showGrid = e.target.checked; saveCfg(); });
   $('chkHands').addEventListener('change', e => { cfg.handsOn = e.target.checked; saveCfg(); });
   $('chkSkel').addEventListener('change', e => { cfg.showSkel = e.target.checked; saveCfg(); });
   $('chkSpace').addEventListener('change', e => { cfg.spaceMode = e.target.checked; saveCfg(); });
@@ -2718,71 +2299,46 @@ import * as THREE from 'three';
     $('ytValid').style.color = id ? '#3dff9a' : '#ffca3a';
     if (id) { cfg.ytInput = id; saveCfg(); }
   });
-  $('ytDefaultBtn').addEventListener('click', () => {
-    cfg.ytInput = DEFAULT_YT;
-    $('ytInput').value = DEFAULT_YT;
-    saveCfg();
-    syncPreflightUI();
-  });
+  $('ytDefaultBtn').addEventListener('click', () => { cfg.ytInput = DEFAULT_YT; $('ytInput').value = DEFAULT_YT; saveCfg(); syncPreflightUI(); });
   $('webInput').addEventListener('change', e => { cfg.webInput = e.target.value.trim(); saveCfg(); });
-  $('castInput').addEventListener('input', e => {
-    e.target.value = e.target.value.replace(/\D/g, '').slice(0, 4);
-    cfg.castCode = e.target.value;
-    saveCfg();
-  });
+  $('castInput').addEventListener('input', e => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 4); cfg.castCode = e.target.value; saveCfg(); });
   $('resetCal').addEventListener('click', () => {
-    cfg.ipd = DEFAULT_CFG.ipd;
-    cfg.scale = DEFAULT_CFG.scale;
-    cfg.pinch = DEFAULT_CFG.pinch;
-    cfg.ytOpacity = DEFAULT_CFG.ytOpacity;
-    saveCfg();
-    syncPreflightUI();
+    cfg.ipd = DEFAULT_CFG.ipd; cfg.scale = DEFAULT_CFG.scale; cfg.depth3d = DEFAULT_CFG.depth3d;
+    cfg.pinch = DEFAULT_CFG.pinch; cfg.ytOpacity = DEFAULT_CFG.ytOpacity; cfg.camQ = DEFAULT_CFG.camQ;
+    saveCfg(); syncPreflightUI();
   });
-
   $('enterVR').addEventListener('click', () => enterExperience(true));
   $('enterDebug').addEventListener('click', () => enterExperience(false));
 
-  // Soporte de prueba con mouse/dedo en Modo Debug (pintar graffiti arrastrando en el lienzo)
+  // Dibujo directo con dedo/mouse en Debug (para probar graffiti sin mano)
   let pointerPainting = false;
-  glCanvas.style.pointerEvents = 'auto';
   document.addEventListener('pointerdown', e => {
     if (!running || sbsMode || menuOpen || touchModeTarget) return;
-    if (e.target && typeof e.target.closest === 'function' && e.target.closest('#debugBar,.float-win,#castModal,.smenu,.gaze-trigger,#touchBanner')) return;
+    if (e.target && typeof e.target.closest === 'function' && e.target.closest('#debugBar,.float-win,#castModal,.smenu,.menu-fab,#touchBanner')) return;
     pointerPainting = true;
-    const ndcX = (e.clientX / W) * 2 - 1;
-    const ndcY = -(e.clientY / H) * 2 + 1;
-    const dir = new THREE.Vector3(ndcX, ndcY, 0.5).unproject(centerCam).sub(centerCam.position).normalize();
-    startStroke(dir.multiplyScalar(920));
+    eyeToWorld(e.clientX / W, e.clientY / H, 900, worldPtr);
+    startStroke(worldPtr);
   });
   document.addEventListener('pointermove', e => {
     if (!pointerPainting || !activeStroke) return;
-    const ndcX = (e.clientX / W) * 2 - 1;
-    const ndcY = -(e.clientY / H) * 2 + 1;
-    const dir = new THREE.Vector3(ndcX, ndcY, 0.5).unproject(centerCam).sub(centerCam.position).normalize();
-    const wp = dir.multiplyScalar(920);
-    appendStrokePoint(wp);
-    spawnSprayBurst(wp, new THREE.Color(NEON_COLORS[colorIdx].hex), BRUSHES[brushIdx].width * 0.45);
+    eyeToWorld(e.clientX / W, e.clientY / H, 900, worldPtr);
+    appendStrokePoint(worldPtr);
+    spawnSprayMist(worldPtr, NEON_COLORS[colorIdx].hex, BRUSHES[brushIdx].width * 0.45);
   });
   document.addEventListener('pointerup', () => {
-    if (pointerPainting) {
-      pointerPainting = false;
-      finishStroke();
-    }
+    if (pointerPainting) { pointerPainting = false; finishStroke(); }
   });
 
-  // Advertencia clara si se abre sin HTTPS (Chrome Android bloquea cámara y giroscopio)
   if (!window.isSecureContext && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
-    showPfAlert('Aviso: esta página no se abrió por HTTPS. Chrome Android requiere HTTPS (ej. GitHub Pages) para habilitar cámara y giroscopio.', 'warn');
+    showPfAlert('Aviso: esta página requiere HTTPS para cámara y giroscopio.', 'warn');
   }
 
-  // Inicialización inicial
   syncPreflightUI();
   syncMenuState();
 
-  // Exponer helpers de diagnóstico mínimo en window para testing automatizado (no afecta uso normal)
   window.__SKV__ = {
-    getState: () => ({ running, sbsMode, colorIdx, brushIdx, strokes: strokes.length, totalVertices, menuOpen, ytVisible, webVisible, castVisible, mpReady }),
-    version: '2.0-sbs-685'
+    getState: () => ({ running, sbsMode, colorIdx, brushIdx, strokes: strokes.length, totalVertices, menuOpen, ytVisible, webVisible, castVisible, mpReady, depth3d: cfg.depth3d, showGrid: cfg.showGrid, camQ: cfg.camQ }),
+    version: '2.1-3d-spray'
   };
 })();
 </script>
